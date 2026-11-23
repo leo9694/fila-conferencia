@@ -351,3 +351,39 @@
 
 .transporte-map-label.is-zoom-hidden { display: none !important; }
 .transporte-city-distance { color: #087f6d; font-weight: 700; }
+.analise-frete-rastreamento { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; padding: 9px 12px; border: 1px solid #d9e8e6; border-radius: 8px; background: #f7fbfa; }
+.frete-status-entrega { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.frete-status-entrega::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.frete-status-entrega.is-pendente { background: #fff0bd; color: #805a10; }
+.frete-status-entrega.is-entregue { background: #d9f3e5; color: #087443; }
+.analise-frete-detalhes-dialogo .analise-frete-rastreamento { padding: 0; border: 0; background: transparent; }
+button.frete-status-entrega { border: 0; cursor: pointer; font-family: inherit; }
+button.frete-status-entrega:hover { filter: brightness(.96); }
+button.frete-status-entrega:focus-visible { outline: 2px solid #087f6d; outline-offset: 3px; }
+button.frete-status-entrega:disabled { cursor: wait; }
+.frete-entrega-dialogo { box-sizing: border-box; width: min(880px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; color: #21465b; background: #fbfdfd; }
+.frete-entrega-dialogo::backdrop { background: rgb(25 55 70 / 42%); backdrop-filter: blur(3px); }
+.frete-entrega-dialogo > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.frete-entrega-dialogo h2 { margin: 0; font-size: 18px; }
+.frete-entrega-dialogo h3 { margin: 18px 0 10px; font-size: 14px; }
+.frete-entrega-dialogo form { margin: 0; }
+.frete-entrega-dialogo .btn-back { min-height: 30px; padding: 5px 12px; border: 1px solid #80bfb0; border-radius: 999px; background: #fff; color: #087f6d; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.frete-entrega-dados { border: 1px solid #d9e8e6; border-radius: 9px; padding: 12px; background: #f0f9f6; }
+.frete-entrega-dados dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; margin: 0; }
+.frete-entrega-dados dt { margin-bottom: 4px; color: #526f86; font-size: 11px; font-weight: 600; }
+.frete-entrega-dados dd { margin: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.frete-entrega-historico { list-style: none; margin: 0; padding: 0; border: 1px solid #d9e8e6; border-radius: 9px; overflow: hidden; }
+.frete-entrega-historico li { display: grid; grid-template-columns: 135px 140px minmax(0, 1fr); gap: 14px; padding: 14px 12px; font-size: 12px; line-height: 1.5; background: #fff; }
+.frete-entrega-historico li + li { border-top: 1px solid #d9e8e6; }
+.frete-entrega-historico li:nth-child(even) { background: #f5faf8; }
+.frete-entrega-historico li.is-entregue { background: #e3f5eb; }
+.frete-entrega-historico time, .frete-entrega-unidade { color: #526f86; }
+.frete-entrega-historico strong { display: block; color: #21465b; }
+.frete-entrega-historico p { margin: 5px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.frete-entrega-aviso, .frete-entrega-vazio { color: #526f86; font-size: 12px; line-height: 1.5; }
+@media (max-width: 650px) {
+  .frete-entrega-dialogo { padding: 14px; }
+  .frete-entrega-dados dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .frete-entrega-historico li { grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .frete-entrega-historico li > div { grid-column: 1 / -1; }
+}

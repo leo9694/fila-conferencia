@@ -216,6 +216,157 @@
       corpo.appendChild(secao);
     }
     $('detalhes-dialogo').showModal();
+    consultarEntregaNota(nota);
+  }
+
+  let consultaEntrega = null;
+  const entregasConhecidas = new Map();
+  async function consultarEntregaNota(nota) {
+    if (consultaEntrega) consultaEntrega.abort();
+    const controller = new AbortController();
+    consultaEntrega = controller;
+    const painel = document.createElement('section');
+    painel.className = 'analise-frete-rastreamento';
+    painel.setAttribute('aria-label', 'Status da entrega');
+    painel.setAttribute('aria-live', 'polite');
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.disabled = true;
+    badge.className = 'frete-status-entrega is-pendente';
+    badge.textContent = 'Consultando entrega…';
+    painel.appendChild(badge);
+    let dadosRastreamento = null;
+    badge.setAttribute('aria-haspopup', 'dialog');
+    badge.addEventListener('click', () => abrirHistoricoEntrega(nota, dadosRastreamento));
+    $('detalhes-corpo').prepend(painel);
+    const nunota = Number(nota.NUNOTA);
+    if (!Number.isSafeInteger(nunota) || nunota <= 0) {
+      badge.textContent = 'PENDENTE'; badge.title = 'Nota sem identificação válida para rastreamento.'; return;
+    }
+    try {
+      const resposta = await fetch(`/api/transporte/analise-frete/notas/${nunota}/rastreamento`, {
+        method: 'POST', signal: controller.signal
+      });
+      if (!resposta.ok) throw new Error('Consulta indisponível');
+      const r = await resposta.json();
+      if (controller.signal.aborted) return;
+      dadosRastreamento = r;
+      const entregue = r.status === 'ENTREGUE';
+      if (entregue) entregasConhecidas.set(nunota, r.confirmadoEm);
+      badge.textContent = entregue ? 'ENTREGUE' : 'PENDENTE';
+      badge.className = `frete-status-entrega ${entregue ? 'is-entregue' : 'is-pendente'}`;
+      badge.disabled = false;
+      badge.title = 'Ver detalhes e histórico da entrega';
+      badge.setAttribute('aria-label', `${badge.textContent}: ver detalhes e histórico da entrega`);
+    } catch (erro) {
+      if (erro.name === 'AbortError') return;
+      const confirmado = entregasConhecidas.get(nunota);
+      badge.textContent = confirmado ? 'ENTREGUE' : 'PENDENTE';
+      badge.className = `frete-status-entrega ${confirmado ? 'is-entregue' : 'is-pendente'}`;
+      dadosRastreamento = { status: confirmado ? 'ENTREGUE' : 'PENDENTE', confirmadoEm: confirmado || null,
+        resultadoUltimaConsulta: 'INDISPONIVEL' };
+      badge.disabled = false;
+      badge.title = 'Ver detalhes da entrega';
+    }
+  }
+
+  let dialogoEntrega = null;
+  let corpoEntrega = null;
+  let tituloEntrega = null;
+  let consultaHistorico = null;
+  const dataHoraEntrega = (valor) => valor && Number.isFinite(Date.parse(valor))
+    ? new Date(valor).toLocaleString('pt-BR') : '—';
+
+  function renderHistoricoEntrega(nota, r = {}, carregando = false) {
+    tituloEntrega.textContent = `Entrega da nota ${nota.NUMNOTA || '—'}`;
+    const dados = secaoDetalhes(null, [
+      ['Status', r.status === 'ENTREGUE' ? 'ENTREGUE' : 'PENDENTE'],
+      ['Entrega confirmada', dataHoraEntrega(r.confirmadoEm)], ['Previsão de entrega', dataBr(r.previsaoEntrega)],
+      ['Cliente', `${nota.CODPARC || '—'} - ${nota.CLIENTE || '—'}`],
+      ['Destino', nota.CIDADE || '—'], ['Transportadora', nota.TRANSPORTADORA || '—'],
+      ['Última consulta', dataHoraEntrega(r.ultimaConsultaEm)]
+    ]);
+    dados.className = 'frete-entrega-dados';
+    const titulo = document.createElement('h3');
+    titulo.textContent = 'Atualizações do transporte';
+    corpoEntrega.replaceChildren(dados, titulo);
+    if (carregando) {
+      const aviso = document.createElement('p'); aviso.textContent = 'Carregando histórico da entrega…';
+      corpoEntrega.appendChild(aviso); return;
+    }
+    if (r.disponibilidade === 'DESATIVADO' || (r.resultadoUltimaConsulta && r.resultadoUltimaConsulta !== 'OK')) {
+      const aviso = document.createElement('p');
+      aviso.className = 'frete-entrega-aviso';
+      aviso.textContent = r.disponibilidade === 'DESATIVADO' ? 'Consulta de rastreamento indisponível neste ambiente.'
+        : 'Não foi possível atualizar o rastreamento. As informações salvas foram mantidas.';
+      corpoEntrega.appendChild(aviso);
+    }
+    if (!r.ocorrencias?.length) {
+      const vazio = document.createElement('p');
+      vazio.className = 'frete-entrega-vazio';
+      vazio.textContent = r.disponibilidade === 'SEM_CHAVE' ? 'Nota sem chave de NF-e válida.'
+        : 'Nenhuma atualização de rastreamento disponível para esta nota.';
+      corpoEntrega.appendChild(vazio); return;
+    }
+    const lista = document.createElement('ol');
+    lista.className = 'frete-entrega-historico';
+    for (const o of r.ocorrencias) {
+      const item = document.createElement('li');
+      if (o.confirmada) item.className = 'is-entregue';
+      const data = document.createElement('time');
+      data.textContent = o.dataHora ? dataHoraEntrega(o.dataHora) : o.dataHoraTexto || 'Data não informada';
+      if (o.dataHora) data.dateTime = o.dataHora;
+      const local = document.createElement('span');
+      local.className = 'frete-entrega-unidade'; local.textContent = o.local || '—';
+      const conteudo = document.createElement('div');
+      const evento = document.createElement('strong'); evento.textContent = o.titulo || 'Atualização do transporte';
+      conteudo.appendChild(evento);
+      const texto = String(o.descricao || '');
+      const complemento = texto.startsWith(o.titulo || '') ? texto.slice((o.titulo || '').length).trim() : texto;
+      if (complemento) {
+        const descricao = document.createElement('p'); descricao.textContent = complemento; conteudo.appendChild(descricao);
+      }
+      item.append(data, local, conteudo); lista.appendChild(item);
+    }
+    corpoEntrega.appendChild(lista);
+  }
+
+  async function abrirHistoricoEntrega(nota, dadosIniciais) {
+    if (consultaHistorico) consultaHistorico.abort();
+    const controller = new AbortController();
+    consultaHistorico = controller;
+    if (!dialogoEntrega) {
+      dialogoEntrega = document.createElement('dialog');
+      dialogoEntrega.className = 'analise-frete-ordem-dialogo frete-entrega-dialogo';
+      dialogoEntrega.setAttribute('aria-labelledby', 'frete-entrega-titulo');
+      const header = document.createElement('header');
+      tituloEntrega = document.createElement('h2'); tituloEntrega.id = 'frete-entrega-titulo';
+      const form = document.createElement('form'); form.method = 'dialog';
+      const fechar = document.createElement('button'); fechar.type = 'submit'; fechar.className = 'btn-back'; fechar.textContent = 'Fechar';
+      form.appendChild(fechar); header.append(tituloEntrega, form);
+      corpoEntrega = document.createElement('div'); corpoEntrega.setAttribute('aria-live', 'polite');
+      dialogoEntrega.append(header, corpoEntrega); document.body.appendChild(dialogoEntrega);
+      dialogoEntrega.addEventListener('close', () => consultaHistorico?.abort());
+    }
+    const dados = dadosIniciais || {};
+    const buscar = !Array.isArray(dados.ocorrencias);
+    renderHistoricoEntrega(nota, dados, buscar);
+    if (!dialogoEntrega.open) dialogoEntrega.showModal();
+    if (!buscar) return;
+    const nunota = Number(nota.NUNOTA);
+    if (!Number.isSafeInteger(nunota) || nunota <= 0) { renderHistoricoEntrega(nota, { ...dados, disponibilidade: 'SEM_CHAVE' }); return; }
+    try {
+      const resposta = await fetch(`/api/transporte/analise-frete/notas/${nunota}/rastreamento/detalhes`, {
+        method: 'POST', signal: controller.signal
+      });
+      if (!resposta.ok) throw new Error('Histórico indisponível');
+      const r = await resposta.json();
+      if (!controller.signal.aborted) renderHistoricoEntrega(nota, r);
+    } catch (erro) {
+      if (erro.name !== 'AbortError' && !controller.signal.aborted) {
+        renderHistoricoEntrega(nota, { ...dados, resultadoUltimaConsulta: 'INDISPONIVEL' });
+      }
+    }
   }
 
   function atualizarTextoTransportadoras() {

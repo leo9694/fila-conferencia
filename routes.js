@@ -2926,6 +2926,26 @@ async function responderAnaliseFrete(req, res) {
 }
 
 router.get('/transporte/analise-frete', responderAnaliseFrete);
+router.get('/transporte/status-frete/integracao', (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json(require('./api/freteRastreamentoRuntime').rastreamentoFrete.situacao());
+});
+router.post('/transporte/analise-frete/notas/:nunota/rastreamento', async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  try {
+    res.json(await require('./api/freteRastreamentoRuntime').consultarRastreamentoNota(req.params.nunota));
+  } catch (erro) {
+    res.status(erro.statusCode || 503).json({ erro: erro.statusCode ? erro.message : 'Não foi possível consultar a entrega. Tente novamente ao abrir a nota.' });
+  }
+});
+router.post('/transporte/analise-frete/notas/:nunota/rastreamento/detalhes', async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  try {
+    res.json(await require('./api/freteRastreamentoRuntime').consultarRastreamentoNota(req.params.nunota, { historico: true }));
+  } catch (erro) {
+    res.status(erro.statusCode || 503).json({ erro: erro.statusCode ? erro.message : 'Não foi possível carregar o histórico da entrega.' });
+  }
+});
 router.post('/transporte/analise-frete', responderAnaliseFrete);
 router.post('/transporte/analise-frete/excel', responderAnaliseFrete);
 
