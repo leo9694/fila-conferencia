@@ -12,19 +12,19 @@ Antes da implantação, manter o diretório `data/` persistente na VPS e incluí
 
 Testes executam a migração apenas em diretórios temporários. A migração de produção deve ocorrer na implantação; não foi executada durante o desenvolvimento. Se um processo morrer no meio da gravação/consulta, o sistema falha de forma conservadora: não retira automaticamente lock ou marcação `consultando` de outro processo. Após comprovar que nenhum processo usa o estado, o administrador deve fazer backup e recuperar o lock/marcação interrompidos antes de retomar. Nunca remover um lock de processo ativo.
 
-## Consulta local ativa — produção permanece bloqueada
+## Consulta individual ativa em produção e local
 
-Iniciar o aplicativo com `npm run start:local`. O script existente marca `CALL_CLIENT_ENV=local` antes de carregar o servidor. O runtime habilita a consulta individual somente nesse modo e se `NODE_ENV` não for `production`. Em produção, a integração continua bloqueada, inclusive para chamadas manuais. Não houve alteração de `.env`, credenciais, VPS ou banco fiscal. Enquanto bloqueado, a faixa mostra o estado salvo e o painel de detalhes informa a indisponibilidade da consulta neste ambiente. Isso não é prova de atraso ou de ausência de entrega.
+Por solicitação expressa do usuário, o runtime habilita por padrão a consulta individual tanto em produção quanto localmente. Ela acontece somente ao abrir a nota ou solicitar o histórico antigo ausente; não há agendamento, consulta de toda a grade ou rotina em lote. O cache de cinco minutos, a deduplicação e a preservação de entregas confirmadas continuam valendo. A inicialização não faz requisições à SSW. Para desligar o provedor, definir `SSW_RASTREAMENTO_ATIVO=false` no ambiente e reiniciar o processo; também são aceitos `0` e `off`. Quando desligado, os estados salvos continuam disponíveis. Nenhum `.env`, credencial ou servidor VPS foi alterado no desenvolvimento; a ativação passa a valer na implantação do código.
 
 O teste local de 23/11/2026 confirmou HTTP200 no formulário, POST com `danfe` e GET do detalhe. O POST envia `urlori` vazio e a chave da nota no campo `danfe`; a resposta contém um input `DOCUMENTID` com os parâmetros codificados `id` e `md`. O adaptador os decodifica sem executar JavaScript, aceita tokens base64 e monta GET `/2/SSWDetalhado`. A correlação exige que o detalhe repita a chave completa ou que venha desse DOCUMENTID e mostre número fiscal correspondente à chave enviada. Não calcula id/md a partir da NF-e. O transporte Node HTTPS é direto, sem browser, cookies, login, proxy ou retry. Só aceita origem HTTPS SSW e os dois caminhos validados, sem redirects, com limite de resposta e timeout absoluto de15s por requisição. Não usa serviço de terceiros. HTTP403 interrompe a operação, sem contornar o bloqueio.
 
-Para ativar futuramente, é necessário:
+Pendências de homologação e operação contínua (a ativação solicitada não substitui autorização da SSW):
 
 1. Confirmar autorização de acesso com a SSW/transportadora e o canal suportado.
 2. Confirmar oficialmente o contrato DANFE para automação e os limites de uso. O campo `danfe`, DOCUMENTID e detalhe foram tecnicamente validados localmente; HTTP200 não estabelece autorização para uso contínuo em produção. Não são solicitadas credenciais individuais de transportadoras.
 3. Validar a correlação do DOCUMENTID com a NF-e em mais cenários. O detalhe real não repete a chave de44dígitos, mas mostra o número fiscal; respostas divergentes são rejeitadas.
 4. Validar casos reais de entrega final e confirmar o fuso das datas. O HTML atual tem linhas `mb-4 background-*` e espaçadores `height-*`, datas DD/MM/AA e previsão DD/MM/AA. O parser separa os espaçadores e usa explicitamente America/Cuiaba (UTC-4) para datas sem offset neste teste local; esse fuso ainda precisa de confirmação oficial. Datas inválidas/futuras não confirmam entrega.
-5. Prover transporte HTTP autorizado exclusivamente no servidor e testes com respostas sanitizadas. Só então habilitar explicitamente o provedor no runtime. A tela não precisa ser reconstruída.
+5. Manter o transporte HTTPS exclusivamente no servidor, os testes com respostas sanitizadas e o tratamento conservador de bloqueios, sem retries ou contorno. A SSW pode recusar consultas mesmo com a funcionalidade habilitada; a tela mantém a confirmação previamente salva e informa a falha nos detalhes.
 
 O parser reconhece `background` entre as classes das linhas, data/local/situação em três células e previsão separada. Também lê o formato antigo da referência. Entrega parcial, tentativa, previsão, rota, cancelamento ou HTML alterado não confirmam entrega. Somente uma ocorrência classificada como ENTREGA_CONFIRMADA, explicitamente confirmada e datada, recebida por provedor habilitado, pode persistir ENTREGUE. O histórico completo é exibido somente ao clicar no status, com textos tratados como texto simples, sem executar HTML da SSW. A lógica de estado permite novos provedores.
 
@@ -39,13 +39,13 @@ O parser reconhece `background` entre as classes das linhas, data/local/situaç�
 | api/freteRastreamento.js | Estados independentes do provedor, validação da chave, consulta individual, cache e irreversibilidade da entrega. |
 | api/freteRastreamentoStore.js | Estado JSON por ambiente, migração v1, lock e escrita atômica. |
 | api/freteRastreamentoSsw.js | Contrato POST DANFE, extração segura de id/md, parser conservador e erros HTTP. |
-| api/freteRastreamentoRuntime.js | Composição do serviço, habilitado somente no modo local. |
+| api/freteRastreamentoRuntime.js | Composição do serviço, consulta individual ativa em produção/local e chave de desativação. |
 | api/freteRastreamentoHttp.js | Transporte HTTPS direto e restrito ao fluxo DANFE validado. |
 | scripts/migrar-rastreamento-frete.js | Comando de migração idempotente. |
 | test/freteRastreamento.test.js | Persistência, ausência de NF-e, falhas, cache, concorrência e confirmação. |
 | test/freteRastreamentoSsw.test.js | HTML, links, POST/GET simulado, 403, indisponibilidade e correlação da NF-e. |
 | test/freteRastreamentoPainel.test.js | Ausência de chamadas na grade, abertura individual, troca de nota e falha após confirmação. |
-| test/freteRastreamentoLocal.test.js | Restrição ao processo local e rejeição de destinos HTTP inesperados. |
+| test/freteRastreamentoLocal.test.js | Ativação em produção/local, desativação explícita e rejeição de destinos HTTP inesperados. |
 
 Validação atual: 32 testes específicos de rastreamento passaram. A suíte completa teve 716 testes, 711 aprovados e as mesmas 5 falhas preexistentes (4 em analiseFretePlanilha.test.js e 1 em conferenciaParceiroFrontend.test.js). As quatro falhas da grade foram reproduzidas com o arquivo frontend de HEAD, anterior às mudanças. Testes automatizados usam serviços simulados e não acessam SSW nem produção. O painel foi renderizado com dados sintéticos e resposta HTTP simulada, em desktop e viewport estreito. Em validação manual autorizada, o serviço real local fez POST200 e GET200 para a chave fornecida pelo usuário, reconheceu oito ocorrências, manteve PENDENTE e mostrou previsão25/11/2026 e última ocorrência MERCADORIA EM CONFERENCIA NO CLIENTE. O armazenamento dessa validação foi temporário, removido após o teste; não houve gravação na produção ou VPS.
 

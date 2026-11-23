@@ -1,13 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { criarProvedorLocal } = require('../api/freteRastreamentoRuntime');
+const { criarProvedorRuntime } = require('../api/freteRastreamentoRuntime');
 const { transporteSswDireto } = require('../api/freteRastreamentoHttp');
 
-test('somente o processo local habilita o provedor; produção continua bloqueada', () => {
+test('consulta individual é habilitada em produção e local sem consultar ao inicializar', () => {
   const transporte = () => assert.fail('Nenhuma consulta ao criar provedor');
-  assert.equal(criarProvedorLocal({ ambiente: { CALL_CLIENT_ENV: 'local' }, transporte }).homologado, true);
-  for (const ambiente of [{}, { CALL_CLIENT_ENV: 'production' }, { CALL_CLIENT_ENV: 'local', NODE_ENV: 'production' }]) {
-    assert.equal(criarProvedorLocal({ ambiente, transporte }).homologado, false);
+  for (const ambiente of [{}, { CALL_CLIENT_ENV: 'local' }, { CALL_CLIENT_ENV: 'production', NODE_ENV: 'production' }]) {
+    assert.equal(criarProvedorRuntime({ ambiente, transporte }).homologado, true);
+  }
+});
+
+test('chave de desativação bloqueia o provedor inclusive em produção', () => {
+  for (const valor of ['false', '0', 'off', ' FALSE ']) {
+    const provedor = criarProvedorRuntime({ ambiente: { NODE_ENV: 'production', SSW_RASTREAMENTO_ATIVO: valor },
+      transporte: () => assert.fail('Consulta externa desativada') });
+    assert.equal(provedor.homologado, false);
   }
 });
 

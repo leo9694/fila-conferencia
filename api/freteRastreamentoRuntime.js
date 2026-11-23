@@ -5,14 +5,14 @@ const { transporteSswDireto } = require('./freteRastreamentoHttp');
 const { executeQuery } = require('./sankhyaApi');
 
 const store = criarFreteRastreamentoStore();
-function criarProvedorLocal({ ambiente = process.env, transporte = transporteSswDireto } = {}) {
-  // Autorizado somente no desenvolvimento local. Nenhuma ativação de produção ou consulta em lote.
-  const local = ambiente.CALL_CLIENT_ENV === 'local' && ambiente.NODE_ENV !== 'production';
-  return criarProvedorSsw({ homologado: local, campoChave: 'danfe', converterData: converterDataSsw, transporte });
+function criarProvedorRuntime({ ambiente = process.env, transporte = transporteSswDireto } = {}) {
+  // Consulta individual autorizada em produção. Sem agendamento ou consulta em lote.
+  const habilitado = !['false', '0', 'off'].includes(String(ambiente.SSW_RASTREAMENTO_ATIVO ?? '').trim().toLowerCase());
+  return criarProvedorSsw({ homologado: habilitado, campoChave: 'danfe', converterData: converterDataSsw, transporte });
 }
-const provedor = criarProvedorLocal();
+const provedor = criarProvedorRuntime();
 const rastreamentoFrete = criarRastreamentoFrete({ store, provedor });
 async function consultarRastreamentoNota(nunota, opcoes) {
   return rastreamentoFrete.consultarNota(nunota, executeQuery, opcoes);
 }
-module.exports = { rastreamentoFrete, consultarRastreamentoNota, criarProvedorLocal, migrarRastreamento: () => store.migrar() };
+module.exports = { rastreamentoFrete, consultarRastreamentoNota, criarProvedorRuntime, migrarRastreamento: () => store.migrar() };
