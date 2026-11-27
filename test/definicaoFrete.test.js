@@ -122,9 +122,9 @@ test('simula todas as tabelas aplicáveis a cada venda anterior e preserva o fre
       ]);
     }
     if (sql.startsWith('WITH XML_CTE')) return [
-      { CHAVEACESSO: chavesCte[0], VALOR_TDE: '14.75' },
-      { CHAVEACESSO: chavesCte[1], VALOR_TDE: 10.50 },
-      { CHAVEACESSO: chavesCte[2], VALOR_TDE: 0 }
+      { CHAVEACESSO: chavesCte[0], VALOR_TDE: '14.75', VALOR_TDA: '40.25' },
+      { CHAVEACESSO: chavesCte[1], VALOR_TDE: 10.50, VALOR_TDA: 10 },
+      { CHAVEACESSO: chavesCte[2], VALOR_TDE: 0, VALOR_TDA: 0 }
     ];
     return [
       { PEDIDO: '103', CHAVEACESSO: chavesCte[0], NUM_CTE: 1010, FRETE_REAL: 25, FRETE_CTE_TOTAL: 100, COMPARTILHADO: 1 },
@@ -154,6 +154,7 @@ test('simula todas as tabelas aplicáveis a cada venda anterior e preserva o fre
     []
   ]);
   assert.deepEqual(pedidos.map(({ temTde, valorTde }) => [temTde, valorTde]), [[true, 25.25], [false, null], [null, null]]);
+  assert.deepEqual(pedidos.map(({ valorTda }) => valorTda), [50.25, null, null]);
   assert.deepEqual(pedidos.map((pedido) => pedido.TRANSPORTADORA), ['ALT TRANSPORTES', 'CARVALIMA TRANSPORTES', null]);
   assert.deepEqual(pedidos.map((pedido) => pedido.sugestoes.map(({ codigo, nome, valor }) => [codigo, nome, valor])), [
     [[3, 'ALT', 30], [4, 'Gercadi', 42], [5, 'Carvalima', 54]],

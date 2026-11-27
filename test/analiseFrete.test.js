@@ -223,7 +223,7 @@ test('opções, filtros e ordenação de coluna incluem notas além da primeira 
   const { gerarAnaliseFreteExcel } = require('../api/analiseFreteExcel');
   const xlsx = gerarAnaliseFreteExcel(exportada.linhas);
   assert.equal(xlsx.subarray(0, 2).toString(), 'PK');
-  assert.match(xlsx.toString('utf8'), /<autoFilter ref="A1:N65"/);
+  assert.match(xlsx.toString('utf8'), /<autoFilter ref="A1:O65"/);
   assert.doesNotMatch(xlsx.toString('utf8'), /Destino da última página/);
   assert.equal(bases, 1);
 });
@@ -252,5 +252,39 @@ test('mostra e filtra a TDE pelo CT-e, inclusive fora da primeira página', asyn
   assert.equal(filtrada.total, 1);
   assert.equal(filtrada.linhas[0].valorTde, 42.5);
   assert.equal(filtrada.linhas[0].real, 300);
+  assert.equal(consultasXml, 1);
+});
+
+test('marca TDA somente quando cobrada e filtra e ordena em todas as páginas sem repetir consulta de taxas', async () => {
+  const q = { dataInicial: '2026-01-01', dataFinal: '2026-01-31' };
+  const chave = '2'.repeat(44);
+  const notas = Array.from({ length: 31 }, (_, i) => ({ NUNOTA: i + 1, NUMNOTA: i + 1 }));
+  Object.assign(notas[30], { CHAVEACESSO: chave, NUM_CTE: 321, FRETE_CTE_TOTAL: 300 });
+  let consultasXml = 0;
+  const executar = async (sql) => {
+    if (sql.startsWith('WITH NOTAS')) return notas;
+    if (!sql.startsWith('WITH XML_CTE')) return [];
+    consultasXml++;
+    assert.match(sql, /VALOR_TDE/);
+    assert.match(sql, /VALOR_TDA/);
+    return [{ CHAVEACESSO: chave, VALOR_TDE: 25, VALOR_TDA: 80 }];
+  };
+  const primeira = await carregarAnaliseFrete(q, executar);
+  const contexto = { ...q, consultaId: primeira.consultaId };
+  assert.equal(primeira.linhas[0].valorTda, null);
+  const { valores } = await carregarAnaliseFrete({ ...contexto, opcoesColuna: 'tda' }, executar);
+  assert.equal(valores[0], '—');
+  assert.match(valores[1], /80,00/);
+  const filtrada = await carregarAnaliseFrete({ ...contexto, filtrosColunas: { tda: [valores[1]] } }, executar);
+  assert.equal(filtrada.total, 1);
+  assert.equal(filtrada.linhas[0].valorTda, 80);
+  assert.equal(filtrada.linhas[0].valorTde, 25);
+  const ordenada = await carregarAnaliseFrete({ ...contexto, ordemColuna: { coluna: 'tda', direcao: 'desc' } }, executar);
+  assert.equal(ordenada.linhas[0].NUMNOTA, '31');
+  const exportada = await carregarAnaliseFrete({ ...contexto, exportar: true, filtrosColunas: { tda: [valores[1]] } }, executar);
+  const { gerarAnaliseFreteExcel } = require('../api/analiseFreteExcel');
+  const xml = gerarAnaliseFreteExcel(exportada.linhas).toString('utf8');
+  assert.match(xml, /<c r="M2"[^>]*><v>80<\/v>/);
+  assert.match(xml, /<c r="N2"[^>]*><v>300<\/v>/);
   assert.equal(consultasXml, 1);
 });

@@ -1,4 +1,4 @@
-const { consultarTdePorCte } = require('./tdeCte');
+const { consultarTaxasPorCte } = require('./tdeCte');
 const { TOPS_FATURAMENTO, sqlRotasFrete, sqlSimulacoes, simularTabelas, sqlFretesReais, compararFrete } = require('./analiseFrete');
 const { sqlEscopoNotas } = require('./analiseFreteConsulta');
 const { validarPeriodoTransporte } = require('./transporteDashboard');
@@ -161,9 +161,9 @@ async function consultarHistoricoDefinicaoFrete(nunota, executarConsulta) {
   if (!pedidos.length) return [];
 
   const ids = pedidos.map((pedido) => Number(pedido.NUNOTA));
-  const [{ fretes, tdePorCte }, rotas] = await Promise.all([
+  const [{ fretes, taxasPorCte }, rotas] = await Promise.all([
     executarConsulta(sqlFretesReais(ids)).then(async (fretes) => ({
-      fretes, tdePorCte: await consultarTdePorCte(fretes, executarConsulta)
+      fretes, taxasPorCte: await consultarTaxasPorCte(fretes, executarConsulta)
     })),
     executarConsulta(sqlSimulacoes(ids, { porTransportadora: false }))
   ]);
@@ -175,11 +175,14 @@ async function consultarHistoricoDefinicaoFrete(nunota, executarConsulta) {
     const { real, ctes } = compararFrete(pedido, registros, []);
     const documentosCte = ctes.filter(({ CHAVEACESSO }) => /^\d{44}$/.test(CHAVEACESSO))
       .map(({ CHAVEACESSO, NUM_CTE }) => ({ chave: CHAVEACESSO, numero: NUM_CTE }));
-    const todosDetalhados = ctes.length > 0 && ctes.every((cte) => tdePorCte.has(cte.CHAVEACESSO));
-    const totalTde = ctes.reduce((total, cte) => total + (tdePorCte.get(cte.CHAVEACESSO) || 0), 0);
+    const todosDetalhados = ctes.length > 0 && ctes.every((cte) => taxasPorCte.get(cte.CHAVEACESSO)?.tde != null);
+    const totalTde = ctes.reduce((total, cte) => total + (taxasPorCte.get(cte.CHAVEACESSO)?.tde || 0), 0);
+    const tdaDetalhada = ctes.length > 0 && ctes.every((cte) => taxasPorCte.get(cte.CHAVEACESSO)?.tda != null);
+    const totalTda = ctes.reduce((total, cte) => total + (taxasPorCte.get(cte.CHAVEACESSO)?.tda || 0), 0);
     return { ...pedido, freteReal: real, documentosCte, sugestoes,
       temTde: totalTde > 0 ? true : todosDetalhados ? false : null,
-      valorTde: todosDetalhados && totalTde > 0 ? totalTde / 100 : null };
+      valorTde: todosDetalhados && totalTde > 0 ? totalTde / 100 : null,
+      valorTda: tdaDetalhada && totalTda > 0 ? totalTda / 100 : null };
   });
 }
 

@@ -1,6 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const { lerColunas, valoresColuna, compararColuna, simuladas } = require('./analiseFreteColunas');
-const { consultarTdePorCte } = require('./tdeCte');
+const { consultarTaxasPorCte } = require('./tdeCte');
 const caches = new WeakMap();
 const TAMANHO_PAGINA = 30;
 const normalizar = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -136,10 +136,10 @@ async function carregarTde(grupos, cache, executeQuery) {
     .filter((chave) => /^\d{44}$/.test(chave) && !cache.has(chave)))];
   for (let i = 0; i < chaves.length; i += 500) {
     const lote = chaves.slice(i, i + 500);
-    const valores = await consultarTdePorCte(lote.map((CHAVEACESSO) => ({ CHAVEACESSO })), executeQuery);
+    const valores = await consultarTaxasPorCte(lote.map((CHAVEACESSO) => ({ CHAVEACESSO })), executeQuery);
     for (const chave of lote) {
-      const centavos = valores.get(chave);
-      cache.set(chave, centavos > 0 ? centavos / 100 : null);
+      const taxas = valores.get(chave);
+      cache.set(chave, { tde: taxas?.tde > 0 ? taxas.tde / 100 : null, tda: taxas?.tda > 0 ? taxas.tda / 100 : null });
     }
   }
 }
@@ -178,8 +178,9 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
     .filter((g) => g.notas.length) : grupos;
   const base = filtrar(gruposEmpresa, f);
   const usados = opcoes ? [opcoes] : [...filtros.map(([coluna]) => coluna), ordem?.coluna];
-  const valorTde = (grupo) => entrada.tdes.get(grupo.cte?.CHAVEACESSO) ?? null;
-  if (usados.includes('tde')) await carregarTde(base, entrada.tdes, executeQuery);
+  const valorTde = (grupo) => entrada.tdes.get(grupo.cte?.CHAVEACESSO)?.tde ?? null;
+  const valorTda = (grupo) => entrada.tdes.get(grupo.cte?.CHAVEACESSO)?.tda ?? null;
+  if (usados.some((coluna) => ['tde', 'tda'].includes(coluna))) await carregarTde(base, entrada.tdes, executeQuery);
   if (usados.some((coluna) => simuladas.has(coluna))) {
     await carregarSimulacoes(base, entrada.simulacoes, executeQuery, sqlSimulacoes);
   }
@@ -188,8 +189,8 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
     if (!consolidados.has(grupo)) consolidados.set(grupo, consolidar(grupo, entrada.simulacoes, simularTabelas));
     return consolidados.get(grupo);
   };
-  const valores = (grupo, coluna) => valoresColuna(grupo, coluna, obterConsolidado, valorTde);
-  const montarLinha = (grupo) => ({ ...obterConsolidado(grupo), valorTde: valorTde(grupo) });
+  const valores = (grupo, coluna) => valoresColuna(grupo, coluna, obterConsolidado, valorTde, valorTda);
+  const montarLinha = (grupo) => ({ ...obterConsolidado(grupo), valorTde: valorTde(grupo), valorTda: valorTda(grupo) });
   if (opcoes) {
     return { valores: [...new Set(base.flatMap((grupo) => valores(grupo, opcoes)))]
       .sort((a, b) => compararColuna(opcoes, a, b)) };

@@ -186,6 +186,7 @@
         }
         preencherFreteReal(linha.insertCell(), anterior);
         linha.insertCell().textContent = anterior.valorTde == null ? '—' : moeda.format(anterior.valorTde);
+        linha.insertCell().textContent = anterior.valorTda == null ? '—' : moeda.format(anterior.valorTda);
         const sugestoesAnteriores = new Map((anterior.sugestoes || []).map((sugestao) => [String(sugestao.codigo), sugestao]));
         for (const codigo of codigos) {
           const sugestao = sugestoesAnteriores.get(codigo);
