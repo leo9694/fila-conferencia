@@ -56,7 +56,6 @@ const relatoriosScreen = document.getElementById('relatorios-screen');
 const vendasGeraisScreen = document.getElementById('vendas-gerais-screen');
 const transporteScreen = document.getElementById('transporte-screen');
 const chatScreen = document.getElementById('chat-screen');
-const filaContexto = document.getElementById('fila-contexto');
 const inputDataInicial = document.getElementById('data-inicial');
 const inputDataFinal = document.getElementById('data-final');
 const inputEmpresaFiltro = document.getElementById('empresa-filtro');
@@ -179,7 +178,6 @@ const filaTituloOperacao = document.getElementById('fila-page-title');
 const botaoModoEntrada = document.getElementById('fila-modo-entrada');
 const filaModoIcone = document.getElementById('fila-modo-icone');
 const filaModoTitulo = document.getElementById('fila-modo-titulo');
-const filaModoDescricao = document.getElementById('fila-modo-descricao');
 const filaSidebarTitle = document.getElementById('fila-sidebar-title');
 const homeUsuarioLogado = document.getElementById('home-usuario-logado');
 const homeDashboard = document.querySelector('.home-dashboard');
@@ -7214,8 +7212,8 @@ function renderizarItensPlanilha(container, itens, modo = 'preview') {
       const card = document.createElement('article');
       card.className = 'pedido-preview-item-card';
       const unidade = obterUnidadeExibicaoItem(item);
-      const controle = String(item.controle || '').trim() || '-';
-      const codigoBarras = String(item.codigoBarras || '').trim() || '-';
+      const controle = String(item.controle || '').trim();
+      const codigoBarras = String(item.codigoBarras || '').trim();
       const quantidade = `${formatarQuantidade(item.qtdNeg)} ${unidade}`;
       card.innerHTML = `
         <div class="pedido-preview-item-main">
@@ -7224,12 +7222,12 @@ function renderizarItensPlanilha(container, itens, modo = 'preview') {
         </div>
         <dl class="pedido-preview-item-details">
           <div><dt>Quantidade</dt><dd>${escaparHtml(quantidade)}</dd></div>
-          <div><dt>Controle/lote</dt><dd>${escaparHtml(controle)}</dd></div>
-          ${filaModoConferencia === 'entrada' ? `
-            <div><dt>Fabricação</dt><dd>${escaparHtml(formatarData(item.dtFabricacao || ''))}</dd></div>
-            <div><dt>Validade</dt><dd>${escaparHtml(formatarData(item.dtValidade || ''))}</dd></div>
-          ` : ''}
-          <div class="pedido-preview-item-barcode"><dt>Cód. barras</dt><dd>${escaparHtml(codigoBarras)}</dd></div>
+          ${controle ? `<div><dt>Lote</dt><dd>${escaparHtml(controle)}</dd></div>` : ''}
+          ${filaModoConferencia === 'entrada' && item.dtFabricacao
+            ? `<div><dt>Fabricação</dt><dd>${escaparHtml(formatarData(item.dtFabricacao))}</dd></div>` : ''}
+          ${filaModoConferencia === 'entrada' && item.dtValidade
+            ? `<div><dt>Validade</dt><dd>${escaparHtml(formatarData(item.dtValidade))}</dd></div>` : ''}
+          ${codigoBarras ? `<div class="pedido-preview-item-barcode"><dt>Código de barras</dt><dd>${escaparHtml(codigoBarras)}</dd></div>` : ''}
         </dl>
       `;
       container.appendChild(card);
@@ -7549,6 +7547,7 @@ function confirmarCorteItem() {
 
 function renderizarPainelDocumentosFiscais(container, situacao = {}, fallback = null, documentosCombinados = false, desabilitarBoleto = false) {
   if (!container) return;
+  const compacto = container.id === 'pedido-preview-documentos';
 
   const faturado = Boolean(situacao.faturado || situacao.nota || fallback?.status === 'FATURADO');
   const nota = situacao.nota || fallback?.nota || null;
@@ -7607,8 +7606,8 @@ function renderizarPainelDocumentosFiscais(container, situacao = {}, fallback = 
 
   container.innerHTML = `
     <div class="documentos-fiscais-info">
-      <strong>Faturado | Nota interna: ${escaparHtml(nunota)}${escaparHtml(numeroNota)}</strong>
-      <span class="documentos-fiscais-feedback">${escaparHtml(mensagens || 'DANFE e boleto podem ser abertos nas guias abaixo.')}</span>
+      <strong>${compacto ? 'Documentos fiscais' : `Faturado | Nota interna: ${escaparHtml(nunota)}${escaparHtml(numeroNota)}`}</strong>
+      <span class="documentos-fiscais-feedback">${escaparHtml(mensagens || (compacto ? '' : 'DANFE e boleto podem ser abertos nas guias abaixo.'))}</span>
     </div>
     <div class="documentos-fiscais-actions">
       ${botaoRomaneio}
@@ -8578,10 +8577,10 @@ function renderizarPedidosFila() {
     renderizarEstadoVazio(
       filaPedidosLista,
       filaPedidos.length > 0 && statusSelecionado !== 'todos'
-        ? 'Nenhum pedido encontrado com o status selecionado.'
+        ? 'Nenhum resultado para este status.'
         : filaPedidos.length === 0 && !temBuscaPedido
-        ? `Nenhum ${filaModoConferencia === 'entrada' ? 'documento de entrada' : 'pedido'} encontrado para os filtros.`
-        : `Nenhum ${filaModoConferencia === 'entrada' ? 'documento de entrada' : 'pedido'} encontrado com esse numero.`
+        ? 'Nenhum resultado para estes filtros.'
+        : 'Nenhum documento com esse número.'
     );
     return;
   }
@@ -8589,9 +8588,9 @@ function renderizarPedidosFila() {
   const header = document.createElement('div');
   header.className = 'pedido-list-header';
   header.innerHTML = `
-    <div></div>
+    <div>Ações</div>
     <div>Status</div>
-    ${filaModoConferencia === 'entrada' ? '<div>Nro. Nota</div><div>Nota</div>' : '<div>Pedido</div>'}
+    ${filaModoConferencia === 'entrada' ? '<div>Nota fiscal</div><div>Nº único</div>' : '<div>Documento</div>'}
     <div>Data</div>
     <div>Cliente</div>
     <div>Valor</div>
@@ -8660,11 +8659,14 @@ function renderizarPedidosFila() {
           : ''}
       </div>
       ${entrada ? `<div class="pedido-num-nota">NF ${escaparHtml(numeroNotaFiscal)}</div>` : ''}
-      <strong class="pedido-numero">${rotuloDocumentoConferencia(pedido)} ${pedido.NUNOTA}</strong>
+      <strong class="pedido-numero"><button class="fila-abrir-pedido" type="button">
+        <span class="fila-documento-tipo">${rotuloDocumentoConferencia(pedido)}</span>
+        <span class="fila-documento-numero">${pedido.NUNOTA}</span>
+      </button></strong>
       <div class="pedido-meta pedido-data">${formatarData(pedido.DTNEG)}</div>
       <div class="pedido-cliente" title="${escaparAtributo(`${pedido.CODIGO_PARCEIRO || '-'} - ${pedido.EMPRESA || '-'}`)}">${escaparHtml(`${pedido.CODIGO_PARCEIRO || '-'} - ${pedido.EMPRESA || '-'}`)}</div>
       <div class="pedido-meta pedido-valor">${formatarMoeda(pedido.VLRNOTA)}</div>
-      <div class="pedido-meta pedido-itens">${pedido.QTD_ITENS} | ${formatarQuantidade(pedido.QTD_TOTAL)} un.</div>
+      <div class="pedido-meta pedido-itens"><span>${pedido.QTD_ITENS} itens</span><span>${formatarQuantidade(pedido.QTD_TOTAL)} un.</span></div>
     `;
     const botaoEtiqueta = card.querySelector('.pedido-label-button');
     if (botaoEtiqueta) {
@@ -8764,10 +8766,7 @@ function refletirSeparacaoConcluidaNaInterface() {
   if (pedidoFila) pedidoFila.STATUS_SEPARACAO = 'SEPARADO';
   botaoAbrirSeparacaoPedido.disabled = true;
   botaoAbrirSeparacaoPedido.textContent = 'Separação concluída';
-  if (pedidoPreviewSelecionado?.SAIDA_POR_NOTA) {
-    botaoConfirmarPreviewPedido.disabled = !pedidoPodeIniciarConferencia(pedidoPreviewSelecionado);
-    botaoConfirmarPreviewPedido.textContent = pedidoPreviewSelecionado.STATUS_CONFERENCIA === 'EM ANDAMENTO' ? 'Continuar conferência' : 'Iniciar conferência';
-  }
+  if (pedidoPreviewSelecionado) atualizarStatusPreviewPedido(pedidoPreviewSelecionado);
   renderizarPedidosFila();
 }
 
@@ -9731,7 +9730,6 @@ function limparPedidoConferencia(mensagem = 'Selecione um pedido para iniciar.')
   itensPedidoSelecionado = [];
   pedidoConferenciaTitulo.textContent = 'Nenhum pedido selecionado';
   pedidoConferenciaStatus.textContent = '-';
-  filaContexto.textContent = '-';
   scanStatus.textContent = mensagem;
   confirmarStatus.textContent = '';
   scanCodigo.value = '';
@@ -9832,7 +9830,6 @@ async function restaurarConferenciaEmAndamento(estado) {
   confirmarStatus.textContent = '';
   scanStatus.textContent = 'Restaurando conferência em andamento...';
   pedidoConferenciaTitulo.textContent = formatarTituloPedidoConferencia(pedidoSelecionado);
-  filaContexto.textContent = `Periodo ${formatarPeriodo(filaDataInicial.value, filaDataFinal.value)} | ${filaEmpresa.options[filaEmpresa.selectedIndex]?.textContent || '-'} | ${formatarUsuarioLogado()}`;
   mostrarEtapaConferenciaFila();
   renderizarPedidoEmConferencia();
   atualizarControlesConferencia();
@@ -9997,6 +9994,21 @@ async function carregarEstimativaFretePedido(pedido) {
   }
 }
 
+function atualizarStatusPreviewPedido(pedido) {
+  const estado = obterEstadoOperacionalPedido(pedido);
+  const rotulosStatus = {
+    'em-conferencia': 'Em conferência', 'finalizado-divergente': 'Finalizado divergente',
+    separado: 'Separado', 'em-separacao': 'Em separação', conferido: 'Conferido', novo: 'Novo'
+  };
+  pedidoPreviewStatus.textContent = pedido.HISTORICO_SAIDA ? 'Histórico' : rotulosStatus[estado];
+  pedidoPreviewStatus.dataset.estado = estado;
+  const podeConferir = pedidoPodeIniciarConferencia(pedido);
+  botaoConfirmarPreviewPedido.disabled = !podeConferir;
+  botaoConfirmarPreviewPedido.hidden = !podeConferir;
+  botaoConfirmarPreviewPedido.textContent = estado === 'finalizado-divergente' ? 'Reabrir conferência'
+    : estado === 'em-conferencia' ? 'Continuar conferência' : 'Iniciar conferência';
+}
+
 async function abrirPreviewPedido(pedido) {
   if (!temUsuarioLogado()) {
     scanStatus.textContent = 'Entre no sistema antes de visualizar o pedido.';
@@ -10006,7 +10018,8 @@ async function abrirPreviewPedido(pedido) {
   pedidoPreviewSelecionado = pedido;
   itensPedidoPreview = [];
   pedidoPreviewTitulo.textContent = formatarTituloPedidoConferencia(pedido);
-  pedidoPreviewMeta.textContent = `${formatarData(pedido.DTNEG)} | ${pedido.CODIGO_PARCEIRO || '-'} - ${pedido.EMPRESA || '-'}`;
+  pedidoPreviewMeta.textContent = [formatarData(pedido.DTNEG), [pedido.CODIGO_PARCEIRO, pedido.EMPRESA].filter(Boolean).join(' - ')]
+    .filter(Boolean).join(' · ');
   pedidoPreviewValor.textContent = formatarMoeda(pedido.VLRNOTA);
   pedidoPreviewItens.textContent = pedido.QTD_ITENS;
   pedidoPreviewUnidades.textContent = formatarQuantidade(pedido.QTD_TOTAL);
@@ -10026,32 +10039,18 @@ async function abrirPreviewPedido(pedido) {
   } else {
     botaoAbrirSeparacaoPedido.textContent = 'Separa\u00e7\u00e3o';
   }
-  pedidoPreviewStatus.textContent = pedido.STATUS_CONFERENCIA === 'EM ANDAMENTO'
-    ? 'Continuar'
-    : pedido.STATUS_CONFERENCIA === 'FINALIZADO DIVERGENTE'
-      ? 'Finalizado divergente'
-      : pedido.STATUS_CONFERENCIA === 'CONFERIDO'
-        ? 'Conferido'
-        : 'Novo';
-  botaoConfirmarPreviewPedido.disabled = !pedidoPodeIniciarConferencia(pedido);
+  atualizarStatusPreviewPedido(pedido);
   // A impressao continua disponivel mesmo depois da conferencia.
   botaoImprimirPreviewPedido.hidden = false;
-  botaoConfirmarPreviewPedido.textContent = pedidoPodeIniciarConferencia(pedido)
-    ? pedido.STATUS_CONFERENCIA === 'FINALIZADO DIVERGENTE'
-      ? 'Reabrir conferência'
-      : pedido.STATUS_CONFERENCIA === 'EM ANDAMENTO'
-        ? 'Continuar conferência'
-        : 'Iniciar conferência'
-    : pedido.HISTORICO_SAIDA ? 'Histórico · somente consulta'
-    : `${filaModoConferencia === 'entrada' || pedido.SAIDA_POR_NOTA ? 'Nota' : 'Pedido'} ja conferido`;
   pedidoPreviewDocumentos.hidden = pedido.STATUS_CONFERENCIA !== 'CONFERIDO' || filaModoConferencia === 'entrada';
   pedidoPreviewDocumentos.innerHTML = '';
   if (pedido.STATUS_CONFERENCIA === 'CONFERIDO' && filaModoConferencia === 'saida') {
     carregarDocumentosFiscaisPedido(pedido, pedidoPreviewDocumentos, null, false, Number(pedido.CODTIPOPER) === 6);
   }
-  renderizarEstadoVazio(pedidoPreviewItensLista, 'Carregando itens do pedido...');
+  renderizarEstadoVazio(pedidoPreviewItensLista, 'Carregando produtos…');
   atualizarIcones();
   pedidoPreview.hidden = false;
+  botaoCancelarPreviewPedido.focus({ preventScroll: true });
 
   try {
     const res = await fetch(`/api/fila-conferencia/pedidos/${pedido.NUNOTA}/itens`);
@@ -10094,7 +10093,6 @@ async function selecionarPedidoConferencia(pedido) {
   confirmarStatus.textContent = '';
   scanStatus.textContent = 'Iniciando conferência no Sankhya...';
   pedidoConferenciaTitulo.textContent = formatarTituloPedidoConferencia(pedido);
-  filaContexto.textContent = `Periodo ${formatarPeriodo(filaDataInicial.value, filaDataFinal.value)} | ${filaEmpresa.options[filaEmpresa.selectedIndex]?.textContent || '-'} | ${formatarUsuarioLogado()}`;
   atualizarControlesConferencia();
   renderizarPedidosFila();
   renderizarPedidoEmConferencia();
@@ -10994,12 +10992,12 @@ function atualizarModoFilaConferencia() {
   botaoModoEntrada.setAttribute('aria-checked', entrada ? 'true' : 'false');
   botaoModoEntrada.setAttribute('aria-label', entrada ? 'Modo atual: conferência de entrada' : 'Modo atual: conferência de saída');
   filaModoTitulo.textContent = entrada ? 'Conferência de entrada' : 'Conferência de saída';
-  filaModoDescricao.textContent = entrada ? 'Recebimento de mercadorias' : notaSaida ? 'Conferência e confirmação de notas de venda' : 'Separação e expedição de pedidos';
   filaModoIcone.setAttribute('data-lucide', entrada ? 'package-plus' : 'package-check');
   filaTituloOperacao.textContent = entrada ? 'Conferência de Entrada' : 'Fila de Conferência';
   if (filaPageTitle) filaPageTitle.textContent = entrada ? 'Fila de conferência de entrada' : 'Fila de conferência';
   botaoBuscarFilaConferencia.textContent = entrada ? 'Buscar entradas' : notaSaida ? 'Buscar notas' : 'Buscar pedidos';
-  filaBuscaPedido.placeholder = entrada ? 'Número da nota de entrada' : notaSaida ? 'Número da nota de venda ou número único' : 'Número do pedido ou nota fiscal';
+  filaBuscaPedido.placeholder = entrada ? 'Número da nota de entrada' : notaSaida ? 'Nota de venda ou nº único' : 'Digite o número';
+  document.getElementById('fila-resultados-titulo').textContent = entrada ? 'Entradas' : notaSaida ? 'Notas de venda' : 'Pedidos';
   filaSidebarTitle.textContent = entrada ? 'Entrada em conferência' : notaSaida ? 'Nota de venda em conferência' : 'Pedido em conferência';
   botaoAbrirRomaneio.hidden = entrada;
   if (entrada && !romaneioModal.hidden) fecharRomaneioCargas();
@@ -11922,6 +11920,9 @@ pedidoPreview.addEventListener('click', (event) => {
   if (event.target === pedidoPreview) {
     fecharPreviewPedido();
   }
+});
+pedidoPreview.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') fecharPreviewPedido();
 });
 [pedidoPreviewDocumentos, posConferenciaDocumentos].forEach((container) => {
   container?.addEventListener('click', (event) => {

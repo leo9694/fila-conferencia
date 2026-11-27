@@ -351,6 +351,77 @@
 
 .transporte-map-label.is-zoom-hidden { display: none !important; }
 .transporte-city-distance { color: #087f6d; font-weight: 700; }
+.analise-frete-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.frete-graficos-dialogo { box-sizing: border-box; width: min(1060px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid #d7e6e1; border-radius: 16px; background: #f5f9f7; color: #21465b; overflow: auto; font-family: inherit; box-shadow: 0 16px 46px #102d4640; }
+.frete-graficos-dialogo::backdrop { background: #17384c77; backdrop-filter: blur(3px); }
+.frete-graficos-dialogo > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid #dbe7e3; background: #fff; }
+.frete-graficos-dialogo h2 { margin: 0; font-size: 20px; }
+.frete-graficos-corpo { display: grid; gap: 12px; padding: 14px 18px 18px; }
+.frete-graficos-dialogo button { min-height: 34px; border: 1px solid #b8d7cd; border-radius: 8px; padding: 5px 12px; background: #fff; color: #076b5d; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.frete-graficos-dialogo :is(button, summary, .frete-graficos-tabela-wrap):focus-visible { outline: 2px solid #087f6d; outline-offset: 2px; }
+.frete-graficos-indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.frete-graficos-indicador { display: flex; min-width: 0; flex-direction: column; gap: 5px; border: 1px solid #dbe7e3; border-radius: 10px; padding: 12px 14px; background: #fff; }
+.frete-graficos-indicador > span { font-size: 12px; color: #607c8c; }
+.frete-graficos-indicador > strong { font-size: 22px; letter-spacing: -.4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.frete-graficos-indicador small { font-size: 11px; line-height: 1.5; color: #607c8c; }
+.frete-graficos-indicador.is-tde { background: #e4f4ed; border-color: #c9e7dc; }
+.frete-graficos-indicador.is-tde > strong { color: #087f6d; }
+.frete-graficos-indicador.is-tda { background: #fff5e4; border-color: #f1dfbc; }
+.frete-graficos-indicador.is-tda > strong { color: #a4671d; }
+.frete-graficos-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.frete-graficos-cartao { border: 1px solid #dbe7e3; border-radius: 10px; padding: 14px; background: #fff; min-width: 0; }
+.frete-graficos-cartao h3 { margin: 0 0 10px; font-size: 14px; }
+.frete-graficos-ajuda { font-size: 12px; color: #526e7d; margin: 0 0 12px; }
+.frete-graficos-distribuicao { display: flex; align-items: center; gap: 16px; }
+.frete-graficos-donut { display: grid; place-items: center; flex: 0 0 118px; width: 118px; height: 118px; border-radius: 50%; }
+.frete-graficos-donut > div { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 88px; height: 88px; border-radius: 50%; background: #fff; }
+.frete-graficos-donut strong { font-size: 26px; }
+.frete-graficos-donut small { font-size: 11px; color: #607c8c; }
+.frete-graficos-legenda { flex: 1; min-width: 0; }
+.frete-graficos-legenda > div { display: flex; align-items: center; gap: 7px; font-size: 12px; padding: 5px 0; }
+.frete-graficos-legenda i { flex: 0 0 8px; height: 8px; border-radius: 50%; }
+.frete-graficos-legenda strong { margin-left: auto; white-space: nowrap; }
+.frete-graficos-composicao { display: flex; height: 16px; border-radius: 5px; overflow: hidden; margin-bottom: 8px; background: #edf4f0; }
+.frete-graficos-barra { margin: 11px 0; }
+.frete-graficos-barra-rotulo { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; margin-bottom: 5px; }
+.frete-graficos-trilho { height: 8px; background: #f0f5f2; border-radius: 4px; overflow: hidden; }
+.frete-graficos-trilho > div { height: 100%; border-radius: inherit; }
+.frete-graficos-cartao-topo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.frete-graficos-cartao-topo h3 { margin: 0; }
+.frete-graficos-alternar { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px; background: #edf5f1; }
+.frete-graficos-alternar button { min-height: 30px; border-color: transparent; border-radius: 6px; background: transparent; }
+.frete-graficos-alternar button[aria-pressed="true"] { color: #fff; background: #087f6d; border-color: #087f6d; }
+.frete-graficos-ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.frete-graficos-ranking-item { padding: 10px 12px 3px; border-radius: 8px; background: #f5f9f7; }
+.frete-graficos-ranking-item h4 { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
+.frete-graficos-tabela-wrap { overflow-x: auto; }
+.frete-graficos-cartao table { width: 100%; min-width: 450px; border-collapse: collapse; font-size: 12px; }
+.frete-graficos-cartao th, .frete-graficos-cartao td { text-align: right; padding: 8px; border-bottom: 1px solid #e1ebe6; white-space: nowrap; }
+.frete-graficos-cartao thead th { background: #edf5f1; color: #526e7d; }
+.frete-graficos-cartao tr > :first-child { text-align: left; }
+.frete-graficos-cartao tbody th { white-space: normal; font-weight: 650; }
+.frete-graficos-cartao tbody tr:nth-child(even) { background: #f5f9f7; }
+.frete-graficos-cartao td small { display: block; margin-top: 3px; color: #526e7d; }
+.frete-graficos-leitura { padding: 2px 4px; color: #526e7d; font-size: 12px; }
+.frete-graficos-leitura summary { width: fit-content; cursor: pointer; color: #076b5d; font-weight: 650; }
+.frete-graficos-leitura p { margin: 8px 0 0; line-height: 1.5; }
+.frete-graficos-vazio { margin: 0; padding: 12px 0; color: #526e7d; font-size: 13px; }
+@media (max-width: 850px) {
+  .frete-graficos-indicadores { grid-template-columns: 1fr 1fr; }
+  .frete-graficos-grade { grid-template-columns: 1fr; }
+}
+@media (max-width: 500px) {
+  .frete-graficos-dialogo { width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
+  .frete-graficos-dialogo > header, .frete-graficos-corpo { padding: 12px; }
+  .frete-graficos-dialogo h2 { font-size: 18px; }
+  .frete-graficos-indicador { padding: 10px; }
+  .frete-graficos-indicador > strong { font-size: 18px; }
+  .frete-graficos-distribuicao { gap: 10px; }
+  .frete-graficos-donut { flex-basis: 86px; width: 86px; height: 86px; }
+  .frete-graficos-donut > div { width: 64px; height: 64px; }
+  .frete-graficos-donut strong { font-size: 20px; }
+  .frete-graficos-ranking { grid-template-columns: 1fr; }
+}
 .analise-frete-rastreamento { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; padding: 9px 12px; border: 1px solid #d9e8e6; border-radius: 8px; background: #f7fbfa; }
 .frete-status-entrega { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .frete-status-entrega::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -386,4 +457,154 @@ button.frete-status-entrega:disabled { cursor: wait; }
   .frete-entrega-dados dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .frete-entrega-historico li { grid-template-columns: 1fr 1fr; gap: 6px 12px; }
   .frete-entrega-historico li > div { grid-column: 1 / -1; }
+}
+
+#analise-frete-detalhes-dialogo {
+  box-sizing: border-box;
+  width: min(850px, calc(100% - 24px));
+  padding: 0;
+  border-radius: 16px;
+  background: #f5f9f8;
+}
+#analise-frete-detalhes-dialogo > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  gap: 10px 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #dce9e6;
+  background: #fff;
+}
+#analise-frete-detalhes-dialogo > header h2 { font-size: 1.2rem; line-height: 1.2; }
+#analise-frete-detalhes-dialogo .analise-frete-rastreamento { margin: 0; }
+#analise-frete-detalhes-corpo { display: grid; gap: 12px; padding: 16px 20px 20px; }
+#analise-frete-detalhes-corpo section { margin: 0; border-color: #dce9e6; border-radius: 11px; }
+#analise-frete-detalhes-corpo section > header { min-height: 46px; padding: 8px 14px; border-bottom: 1px solid #e7efec; background: #fff; }
+#analise-frete-detalhes-corpo dl { gap: 12px 16px; padding: 12px 14px; }
+#analise-frete-detalhes-corpo dl + dl { border-top: 1px solid #e7efec; }
+#analise-frete-detalhes-corpo dl > div { padding: 0; border: 0; }
+#analise-frete-detalhes-corpo dd { margin-top: 4px; line-height: 1.4; }
+#analise-frete-detalhes-corpo .analise-frete-detalhes-resumo { border: 0; background: transparent; }
+#analise-frete-detalhes-corpo .analise-frete-detalhes-resumo dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 0;
+}
+#analise-frete-detalhes-corpo .analise-frete-detalhes-resumo dl > div:nth-child(-n+2) {
+  grid-row: auto;
+  padding: 12px 14px;
+  background: #e3f3ed;
+  border-radius: 10px;
+}
+#analise-frete-detalhes-corpo .analise-frete-detalhes-resumo dl > div:nth-child(n+3) {
+  grid-column: auto;
+  padding: 5px 2px;
+}
+#analise-frete-detalhes-corpo .analise-frete-detalhes-transporte dl > div:nth-child(2) { grid-column: span 2; }
+#analise-frete-detalhes-corpo .analise-frete-detalhes-cte dl { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+#analise-frete-detalhes-corpo .analise-frete-acoes-documentos { align-items: center; gap: 8px; }
+#analise-frete-detalhes-corpo .analise-frete-documentos-nota { margin-top: 8px; }
+#analise-frete-detalhes-dialogo > header button,
+#analise-frete-detalhes-corpo .analise-frete-download { min-height: 34px; border-radius: 8px; }
+#analise-frete-detalhes-dialogo .frete-status-entrega { min-height: 30px; }
+#analise-frete-detalhes-dialogo :is(button, a):focus-visible { outline: 2px solid #087f6d; outline-offset: 2px; }
+#analise-frete-detalhes-corpo .analise-frete-detalhes-aviso { margin: 0; padding: 10px 14px; color: #527086; font-size: .76rem; }
+@media (max-width: 580px) {
+  #analise-frete-detalhes-dialogo > header { padding: 12px; }
+  #analise-frete-detalhes-dialogo > header h2 { font-size: 1rem; }
+  #analise-frete-detalhes-entrega { order: 1; flex-basis: 100%; }
+  #analise-frete-detalhes-corpo { padding: 12px; }
+  #analise-frete-detalhes-corpo .analise-frete-detalhes-transporte dl > div:nth-child(2) { grid-column: auto; }
+}
+
+.transporte-dashboard-screen:has(#analise-frete-painel:not([hidden])) { overflow: auto; }
+#analise-frete-painel {
+  container: analise-frete / inline-size;
+  width: min(1540px, calc(100% - 32px));
+  gap: 14px;
+  padding: 16px 0 24px;
+}
+#analise-frete-painel > .analise-frete-heading {
+  padding: 0 2px 2px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+#analise-frete-painel > .analise-frete-heading h1 { font-size: 1.55rem; font-weight: 750; }
+#analise-frete-form {
+  grid-template-columns: repeat(2, minmax(115px, .8fr)) repeat(2, minmax(145px, 1.3fr)) repeat(2, minmax(110px, .9fr)) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+#analise-frete-form .analise-frete-buscas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#analise-frete-form > label, #analise-frete-form .analise-frete-buscas label, #analise-frete-form .analise-frete-filter-field {
+  grid-column: auto;
+  min-width: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.analise-frete-label-auxiliar { color: #576f7e; font-weight: 500; }
+#analise-frete-form input:not([type="checkbox"]),
+#analise-frete-form select,
+#analise-frete-transportadora-trigger {
+  box-sizing: border-box;
+  height: 38px;
+  width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+}
+#analise-frete-form :is(input, select):disabled { background: #f1f5f4; color: #5c737e; }
+#analise-frete-form .analise-frete-submit {
+  grid-column: auto;
+  height: 38px;
+  padding-inline: 14px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+#analise-frete-form .analise-frete-submit:hover { transform: none; }
+#analise-frete-painel > .analise-frete-results { border-radius: 12px; box-shadow: none; }
+#analise-frete-painel .analise-frete-summary {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e0ebe7;
+}
+.analise-frete-estado { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.analise-frete-limpar {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 6px;
+  background: #eaf5f1;
+  color: #076b5d;
+  font: inherit;
+  font-size: .72rem;
+}
+#analise-frete-painel .analise-frete-acoes { margin-left: auto; }
+#analise-frete-painel .analise-frete-acoes button { margin: 0; min-height: 34px; border-radius: 8px; }
+#analise-frete-painel .analise-frete-acoes svg { width: 15px; height: 15px; }
+#analise-frete-tabela[hidden], #analise-frete-paginacao[hidden], #analise-frete-limpar[hidden] { display: none; }
+#analise-frete-tabela { max-height: clamp(250px, 54dvh, 820px); }
+#analise-frete-tabela .analise-frete-table th { background: #edf5f2; }
+#analise-frete-tabela .analise-frete-table th,
+#analise-frete-tabela .analise-frete-table td { padding: 6px 9px; border-right-color: #e8efec; }
+#analise-frete-tabela td:not([rowspan]) { vertical-align: middle; }
+#analise-frete-tabela tbody tr:focus-visible { outline: 2px solid #087f6d; outline-offset: -2px; }
+#analise-frete-paginacao { padding: 9px 14px; }
+#analise-frete-paginacao button { height: 32px; border-radius: 8px; }
+@container analise-frete (max-width: 1040px) {
+  #analise-frete-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #analise-frete-form .analise-frete-submit { grid-column: 3; }
+}
+@container analise-frete (max-width: 600px) {
+  #analise-frete-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #analise-frete-form .analise-frete-buscas { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #analise-frete-form .analise-frete-submit { grid-column: 1 / -1; }
+  #analise-frete-transportadora-opcoes { left: auto; right: 0; width: min(280px, 80cqw); }
+  #analise-frete-paginacao { justify-content: space-between; }
 }

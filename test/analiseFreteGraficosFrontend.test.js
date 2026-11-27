@@ -1,0 +1,56 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const { resumirCtes } = require('../api/analiseFreteGraficos');
+const fonte = fs.readFileSync(require('node:path').join(__dirname, '../frontend/analise-frete-graficos.js'), 'utf8');
+function elemento(tag) {
+  const eventos = {};
+  return { tag, children: [], style: {}, atributos: {},
+    append(...nos) { this.children.push(...nos); }, replaceChildren(...nos) { this.children = nos; },
+    setAttribute(nome, valor) { this.atributos[nome] = valor; },
+    addEventListener(nome, fn) { eventos[nome] = fn; }, click() { eventos.click?.(); },
+    showModal() { this.open = true; }, close() { this.open = false; eventos.close?.(); },
+    set textContent(v) { this.children = [String(v)]; },
+    get textContent() { return this.children.map(n => typeof n === 'string' ? n : n.textContent).join(''); } };
+}
+function ambiente(fetch) {
+  const window = {};
+  const document = { body: elemento('body'), createElement: elemento };
+  vm.runInNewContext(fonte, { document, window, fetch, AbortController });
+  return { api: window.AnaliseFreteGraficos, dialogo: () => document.body.children[0] };
+}
+test('painel carrega a seleção, apresenta os gráficos e permite alternar quantidade', async () => {
+  const resumo = resumirCtes([{ cte: { CHAVEACESSO: 'x', FRETE_CTE_TOTAL: 100, TRANSPORTADORA_CTE: '<Emissor>' }, notas: [] }],
+    () => ({ tde: 20, tda: 10, tdeDisponivel: true, tdaDisponivel: true }));
+  const parametros = { consultaId: 'consulta', empresa: 1, filtrosColunas: { tda: ['R$ 10,00'] } };
+  const { api, dialogo } = ambiente(async (url, opcoes) => {
+    assert.equal(url, '/api/transporte/analise-frete/graficos');
+    assert.equal(opcoes.method, 'POST');
+    assert.deepEqual(JSON.parse(opcoes.body), parametros);
+    return { ok: true, json: async () => ({ graficos: resumo }) };
+  });
+  await api.abrir(parametros);
+  assert(dialogo().open);
+  assert.match(dialogo().textContent, /Total TDE.*20,00/);
+  assert.match(dialogo().textContent, /Total TDA.*10,00/);
+  assert.match(dialogo().textContent, /<Emissor>/);
+  const corpo = dialogo().children[1];
+  const ranking = corpo.children.find(secao => secao.textContent.startsWith('Taxas por transportadora'));
+  const botoes = ranking.children[0].children[1];
+  botoes.children[1].click();
+  assert.equal(botoes.children[1].atributos['aria-pressed'], 'true');
+  assert.match(ranking.children[1].textContent, /TDE1TDA1/);
+  const tabela = corpo.children.find(secao => secao.textContent.startsWith('Resumo por transportadora'));
+  assert.match(tabela.textContent, /20,001\/1 · 100%/);
+});
+test('fechar o painel cancela a consulta e ignora resposta tardia', async () => {
+  let resolver; let sinal;
+  const { api, dialogo } = ambiente(async (_, opcoes) => { sinal = opcoes.signal; return new Promise(r => { resolver = r; }); });
+  const pedido = api.abrir({ consultaId: 'x' });
+  api.fechar(); assert(sinal.aborted);
+  resolver({ ok: true, json: async () => ({ graficos: { totalCtes: 0 } }) });
+  await pedido;
+  assert.equal(dialogo().open, false);
+  assert(!dialogo().textContent.includes('Nenhum CT-e'));
+});

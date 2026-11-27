@@ -11,10 +11,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="/home-dashboard.css?v=20261116-fundo-bonificacoes">
+  <link rel="stylesheet" href="/home-dashboard.css?v=20261127-imprimir-no-topo">
   <link rel="stylesheet" href="/vendas-dashboard.css?v=20260803-1">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261117-email-frete-6">
+  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261127-painel-ctes">
   <link rel="stylesheet" href="/chat.css?v=20261117-leitura-manual">
   <link rel="stylesheet" href="/chat-theme.css?v=20261002-3">
   <link rel="stylesheet" href="/rastreio-produto.css?v=20261005-5">
@@ -11964,22 +11964,9 @@
     <div class="fila-app">
       <header class="fila-page-header">
         <div class="fila-page-heading">
-          <div class="home-kicker">Conferência operacional</div>
           <h1 id="fila-page-title">Fila de conferência</h1>
         </div>
         <div class="fila-page-header-actions">
-          <div class="fila-status-filter fila-header-status-filter">
-            <label class="visually-hidden" for="fila-filtro-status">Filtrar por status</label>
-            <select id="fila-filtro-status">
-              <option value="todos">Todos os status</option>
-              <option value="em-conferencia">Em conferência</option>
-              <option value="finalizado-divergente">Finalizados divergentes</option>
-              <option value="separado">Separados</option>
-              <option value="em-separacao">Em separação</option>
-              <option value="novo">Novos</option>
-              <option value="conferido">Conferidos</option>
-            </select>
-          </div>
           <button class="fila-header-icon-button" id="fila-notification-button" type="button" aria-label="Notificações da fila" title="Notificações da fila">
             <i data-lucide="bell" aria-hidden="true"></i>
             <span id="fila-notification-badge" hidden>0</span>
@@ -12001,29 +11988,25 @@
                 <i data-lucide="x" aria-hidden="true"></i>
               </button>
             </div>
-            <div class="fila-contexto" id="fila-contexto">-</div>
 
             <div class="fila-filtros">
-              <button class="fila-mode-toggle" id="fila-modo-entrada" type="button" role="switch" aria-checked="false">
+              <button class="fila-mode-toggle" id="fila-modo-entrada" type="button" role="switch" aria-label="Modo de entrada" aria-checked="false">
                 <span class="fila-mode-toggle-icon"><i id="fila-modo-icone" data-lucide="package-check" aria-hidden="true"></i></span>
-                <span class="fila-mode-toggle-copy">
-                  <strong id="fila-modo-titulo">Conferência de saída</strong>
-                  <small id="fila-modo-descricao">Separação e expedição de pedidos</small>
-                </span>
+                <span class="fila-mode-toggle-copy"><strong id="fila-modo-titulo">Conferência de saída</strong></span>
                 <span class="fila-mode-toggle-control" aria-hidden="true"><span></span></span>
               </button>
 
               <div class="fila-field fila-pedido-search-panel">
-                <label for="fila-busca-pedido">Buscar pedido</label>
-                <input id="fila-busca-pedido" inputmode="numeric" autocomplete="off" placeholder="Numero do pedido ou nota fiscal">
+                <label for="fila-busca-pedido">Pedido ou nota fiscal</label>
+                <input id="fila-busca-pedido" inputmode="numeric" autocomplete="off" placeholder="Digite o número">
               </div>
 
-              <div class="fila-field">
+              <div class="fila-field fila-data-field">
                 <label for="fila-data-inicial">Data inicial</label>
                 <input type="date" id="fila-data-inicial">
               </div>
 
-              <div class="fila-field">
+              <div class="fila-field fila-data-field">
                 <label for="fila-data-final">Data final</label>
                 <input type="date" id="fila-data-final">
               </div>
@@ -12035,32 +12018,45 @@
                 </select>
               </div>
 
-              <div class="fila-field fila-user-field">
-                <label>Conferente</label>
-                <div class="fila-user-chip" id="fila-usuario-logado">Usuário logado</div>
+              <div class="fila-filtros-acoes">
+                <button class="btn-start" id="buscar-fila-conferencia" type="button">Buscar pedidos</button>
+                <button class="btn-back" id="limpar-filtros-fila" type="button" aria-label="Limpar filtros">Limpar</button>
+                <button class="btn-back fila-voltar-home" id="voltar-home-fila" type="button">Voltar</button>
               </div>
-
-              <button class="btn-start" id="buscar-fila-conferencia" type="button">Buscar pedidos</button>
-              <button class="btn-back" id="limpar-filtros-fila" type="button">Limpar filtros</button>
-              <button class="btn-back fila-voltar-home" id="voltar-home-fila" type="button">Voltar</button>
+              <div class="fila-field fila-user-field">
+                <span>Conferente</span>
+                <strong class="fila-user-chip" id="fila-usuario-logado">—</strong>
+              </div>
             </div>
           </aside>
 
           <div class="fila-pedidos-stage">
             <div class="fila-pedidos-top">
-              <div class="box-title">
-                <span>Pedidos</span>
+              <h2 class="box-title">
+                <span id="fila-resultados-titulo">Pedidos</span>
                 <span id="fila-count-pedidos">0</span>
-              </div>
+              </h2>
               <div class="fila-pedidos-actions">
-                <button class="btn-romaneio-cargas" id="abrir-romaneio-cargas" type="button">
+                <div class="fila-status-filter fila-header-status-filter">
+                  <label class="visually-hidden" for="fila-filtro-status">Filtrar por status</label>
+                  <select id="fila-filtro-status">
+                    <option value="todos">Todos os status</option>
+                    <option value="em-conferencia">Em conferência</option>
+                    <option value="finalizado-divergente">Finalizados divergentes</option>
+                    <option value="separado">Separados</option>
+                    <option value="em-separacao">Em separação</option>
+                    <option value="novo">Novos</option>
+                    <option value="conferido">Conferidos</option>
+                  </select>
+                </div>
+                <button class="btn-romaneio-cargas" id="abrir-romaneio-cargas" type="button" aria-label="Abrir romaneio de cargas" title="Romaneio de cargas">
                   <i data-lucide="truck" aria-hidden="true"></i>
-                  <span>Romaneio de Cargas</span>
+                  <span>Romaneio</span>
                 </button>
               </div>
             </div>
             <div class="fila-pedidos-grid" id="fila-pedidos-lista">
-              <div class="empty-state">Informe filtros e busque os pedidos.</div>
+              <div class="empty-state">Selecione os filtros e clique em Buscar pedidos.</div>
             </div>
           </div>
           <section class="romaneio-modal" id="romaneio-modal" hidden>
@@ -12108,49 +12104,45 @@
             <div class="pedido-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="pedido-preview-titulo">
               <div class="pedido-preview-head">
                 <div>
-                  <div class="pedido-preview-title" id="pedido-preview-titulo">Pedido</div>
+                  <h2 class="pedido-preview-title" id="pedido-preview-titulo">Pedido</h2>
                   <div class="pedido-preview-meta" id="pedido-preview-meta">-</div>
                 </div>
-                <div class="pedido-preview-actions">
-                  <button class="btn-back" id="cancelar-preview-pedido" type="button">Cancelar</button>
+                <div class="pedido-preview-head-actions">
+                  <span class="pedido-preview-status" id="pedido-preview-status" aria-live="polite">Novo</span>
                   <button class="btn-print-order" id="imprimir-preview-pedido" type="button">
-                    <i data-lucide="printer" aria-hidden="true"></i>
-                    Imprimir pedido
+                    <i data-lucide="printer" aria-hidden="true"></i> Imprimir pedido
                   </button>
-                  <button class="btn-separation" id="abrir-separacao-pedido" type="button">
-                    <i data-lucide="list-checks" aria-hidden="true"></i>
-                    Separação
-                  </button>
-                  <button class="btn-start" id="confirmar-preview-pedido" type="button">Iniciar conferência</button>
+                  <button class="btn-back" id="cancelar-preview-pedido" type="button">Fechar</button>
                 </div>
               </div>
 
               <div class="pedido-preview-summary">
                 <div class="resumo-metric">
-                  <label>Valor</label>
+                  <span>Valor total</span>
                   <strong id="pedido-preview-valor">R$ 0,00</strong>
                 </div>
                 <div class="resumo-metric">
-                  <label>Itens</label>
+                  <span>Itens</span>
                   <strong id="pedido-preview-itens">0</strong>
                 </div>
                 <div class="resumo-metric">
-                  <label>Unidades</label>
+                  <span>Unidades</span>
                   <strong id="pedido-preview-unidades">0</strong>
                 </div>
                 <div class="resumo-metric" id="pedido-preview-volumes-card" hidden>
-                  <label>Volumes</label>
+                  <span>Volumes</span>
                   <strong id="pedido-preview-volumes">0</strong>
-                </div>
-                <div class="resumo-metric">
-                  <label>Status</label>
-                  <strong id="pedido-preview-status">Novo</strong>
                 </div>
               </div>
 
               <div class="documentos-fiscais-panel" id="pedido-preview-documentos" hidden></div>
 
-              <div class="pedido-preview-items" id="pedido-preview-itens-lista"></div>
+              <h3 class="pedido-preview-items-title" id="pedido-preview-itens-titulo">Produtos</h3>
+              <div class="pedido-preview-items" id="pedido-preview-itens-lista" role="region" aria-labelledby="pedido-preview-itens-titulo" tabindex="0"></div>
+              <footer class="pedido-preview-actions">
+                <button class="btn-separation" id="abrir-separacao-pedido" type="button">Separação</button>
+                <button class="btn-start" id="confirmar-preview-pedido" type="button">Iniciar conferência</button>
+              </footer>
             </div>
           </section>
           <section class="separacao-screen" id="separacao-screen" hidden>
@@ -12978,7 +12970,7 @@
       <form class="transporte-filters analise-frete-filters" id="analise-frete-form">
         <div class="analise-frete-buscas">
           <label>Busca geral<input type="search" id="analise-frete-busca" maxlength="120" placeholder="Cliente, destino, CT-e ou nota"></label>
-          <label>Buscar cliente sem intervalo de datas<input type="search" id="analise-frete-cliente" maxlength="120" placeholder="Código ou nome do cliente"></label>
+          <label><span>Cliente <span class="analise-frete-label-auxiliar">· sem limite de datas</span></span><input type="search" id="analise-frete-cliente" maxlength="120" placeholder="Código ou nome"></label>
         </div>
         <label>Data inicial<input type="date" id="analise-frete-inicio" required></label>
         <label>Data final<input type="date" id="analise-frete-fim" required></label>
@@ -12989,21 +12981,34 @@
           <option value="8">8 - NORTE SUL SEMENTES MS</option>
         </select></label>
         <div class="analise-frete-filter-field"><span>Transportadora</span><div class="analise-frete-multiselect" id="analise-frete-transportadora">
-          <button type="button" id="analise-frete-transportadora-trigger" aria-haspopup="listbox" aria-expanded="false"><span id="analise-frete-transportadora-texto">Todas</span><span aria-hidden="true">⌄</span></button>
-          <div class="analise-frete-multiselect-menu" id="analise-frete-transportadora-opcoes" role="listbox" aria-multiselectable="true" hidden></div>
+          <button type="button" id="analise-frete-transportadora-trigger" aria-label="Filtrar transportadoras" aria-controls="analise-frete-transportadora-opcoes" aria-expanded="false"><span id="analise-frete-transportadora-texto">Todas</span><span aria-hidden="true">⌄</span></button>
+          <div class="analise-frete-multiselect-menu" id="analise-frete-transportadora-opcoes" role="group" aria-label="Transportadoras" hidden></div>
         </div></div>
         <label>CT-e emitido<select id="analise-frete-cte-emitido"><option value="todos">Todos</option><option value="com">Com CT-e</option><option value="sem">Sem CT-e</option></select></label>
         <label>Situação do CT-e<select id="analise-frete-status-cte"><option value="todos">Todas</option><option value="importado">Importado</option><option value="pendente">Pendente</option></select></label>
         <button class="analise-frete-submit" type="submit"><i data-lucide="search" aria-hidden="true"></i>Consultar</button>
       </form>
-      <div class="analise-frete-summary"><p id="analise-frete-status" role="status" aria-live="polite"></p><button class="analise-frete-download" id="analise-frete-exportar" type="button" disabled>Exportar Excel</button></div>
       <section class="analise-frete-results" aria-label="Resultados da análise de frete">
-      <div class="transporte-table-wrap" id="analise-frete-tabela"><table class="transporte-table analise-frete-table">
+      <header class="analise-frete-summary">
+        <div class="analise-frete-estado">
+          <p id="analise-frete-status" role="status" aria-live="polite"></p>
+          <button class="analise-frete-limpar" id="analise-frete-limpar" type="button" hidden>Limpar filtros de coluna</button>
+        </div>
+        <div class="analise-frete-acoes">
+          <button class="analise-frete-download" id="analise-frete-exportar" type="button" disabled><i data-lucide="download" aria-hidden="true"></i><span>Exportar Excel</span></button>
+          <button class="analise-frete-download" id="analise-frete-graficos" type="button" aria-haspopup="dialog" disabled><i data-lucide="chart-no-axes-column-increasing" aria-hidden="true"></i>Gráficos</button>
+        </div>
+      </header>
+      <div class="transporte-table-wrap" id="analise-frete-tabela" hidden><table class="transporte-table analise-frete-table">
         <thead><tr><th scope="col" data-coluna="nota">Nota</th><th scope="col" data-coluna="data">Data</th><th scope="col" data-coluna="cliente">Cliente</th><th scope="col" data-coluna="destino">Destino</th><th scope="col" data-coluna="transportadora">Transportadora</th><th scope="col" data-coluna="venda" class="analise-frete-numero">Valor da venda</th><th scope="col" data-coluna="peso" class="analise-frete-numero">Peso (kg)</th><th scope="col" data-coluna="volumes" class="analise-frete-numero">Volumes</th><th scope="col" data-coluna="regiao">Região</th><th scope="col" data-coluna="sugerido" class="analise-frete-numero">Frete sugerido</th><th scope="col" data-coluna="cte">CT-e</th><th scope="col" data-coluna="tde" class="analise-frete-numero">TDE</th><th scope="col" data-coluna="tda" class="analise-frete-numero" title="Valor da TDA cobrada no CT-e">TDA</th><th scope="col" data-coluna="real" class="analise-frete-numero">Frete real / rateio</th><th scope="col" data-coluna="diferenca" class="analise-frete-numero">Diferença</th></tr></thead>
         <tbody id="analise-frete-linhas"></tbody>
       </table></div>
       <div class="analise-frete-scroll-horizontal" id="analise-frete-scroll-horizontal" role="region" tabindex="0" aria-label="Rolagem horizontal da tabela de frete" aria-controls="analise-frete-tabela" hidden><div></div></div>
-      <div class="analise-frete-pagination"><button type="button" id="analise-frete-anterior">Anterior</button><span id="analise-frete-pagina"></span><button type="button" id="analise-frete-proxima">Próxima</button></div>
+      <footer class="analise-frete-pagination" id="analise-frete-paginacao" hidden>
+        <button type="button" id="analise-frete-anterior">Anterior</button>
+        <span id="analise-frete-pagina"></span>
+        <button type="button" id="analise-frete-proxima">Próxima</button>
+      </footer>
       </section>
       <dialog class="analise-frete-ordem-dialogo analise-frete-detalhes-dialogo" id="analise-frete-detalhes-dialogo" aria-labelledby="analise-frete-detalhes-titulo">
         <header>
@@ -13012,7 +13017,7 @@
             <h2 id="analise-frete-detalhes-titulo">Detalhes da nota</h2>
             <p id="analise-frete-detalhes-meta"></p>
           </div>
-          <span class="analise-frete-detalhes-status" id="analise-frete-detalhes-situacao"></span>
+          <div id="analise-frete-detalhes-entrega"></div>
           <form method="dialog"><button class="btn-back" type="submit">Fechar</button></form>
         </header>
         <div id="analise-frete-detalhes-corpo"></div>
@@ -13954,7 +13959,8 @@
   <script src="transporte-dashboard.js?v=20261116-acesso-frete"></script>
   <script src="consulta-tabela.js?v=20261103-filtro-numerico"></script>
   <script src="email-frete-automacao.js?v=20261117-8"></script>
-  <script src="analise-frete.js?v=20261127-tda-valor"></script>
+  <script src="analise-frete-graficos.js?v=20261127-painel-ctes"></script>
+  <script src="analise-frete.js?v=20261127-analise-layout"></script>
   <script src="chat-core.js?v=20261022-navegacao-1"></script>
   <script src="whatsapp-call-core.js?v=20260909-1"></script>
   <script src="whatsapp-call.js?v=20261008-rollback-1"></script>
@@ -13982,6 +13988,6 @@
     <div class="estoque-operacoes-posicoes" id="estoque-operacoes-posicoes"></div>
   </dialog>
   <script src="estoque-operacoes.js?v=20261019-1"></script>
-  <script src="app.js?v=20261116-cor-bonificacoes"></script>
+  <script src="app.js?v=20261127-preview-pedido"></script>
 </body>
 </html>

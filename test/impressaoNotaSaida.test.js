@@ -56,5 +56,5 @@ test('lista e cabeçalho identificam TOP 10 como nota de bonificação e preserv
   assert.match(ctx.formatarTituloPedidoConferencia({ SAIDA_POR_NOTA: true, CODTIPOPER: 10, NUNOTA: 3885454 }), /^Nota de bonificação 3885454/);
   ctx.filaModoConferencia = 'entrada';
   assert.equal(ctx.rotuloDocumentoConferencia({ CODTIPOPER: 21 }), 'Nota');
-  assert.match(frontend, /class="pedido-numero">\$\{rotuloDocumentoConferencia\(pedido\)\}/);
+  assert.match(frontend, /class="fila-abrir-pedido" type="button">\s*<span class="fila-documento-tipo">\$\{rotuloDocumentoConferencia\(pedido\)\}<\/span>\s*<span class="fila-documento-numero">\$\{pedido\.NUNOTA\}<\/span>/);
 });

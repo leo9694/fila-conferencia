@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const { lerColunas, valoresColuna, compararColuna, simuladas } = require('./analiseFreteColunas');
 const { consultarTaxasPorCte } = require('./tdeCte');
+const { resumirCtes } = require('./analiseFreteGraficos');
 const caches = new WeakMap();
 const TAMANHO_PAGINA = 30;
 const normalizar = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -139,7 +140,8 @@ async function carregarTde(grupos, cache, executeQuery) {
     const valores = await consultarTaxasPorCte(lote.map((CHAVEACESSO) => ({ CHAVEACESSO })), executeQuery);
     for (const chave of lote) {
       const taxas = valores.get(chave);
-      cache.set(chave, { tde: taxas?.tde > 0 ? taxas.tde / 100 : null, tda: taxas?.tda > 0 ? taxas.tda / 100 : null });
+      cache.set(chave, { tde: taxas?.tde > 0 ? taxas.tde / 100 : null, tda: taxas?.tda > 0 ? taxas.tda / 100 : null,
+        tdeDisponivel: taxas?.tde != null, tdaDisponivel: taxas?.tda != null });
     }
   }
 }
@@ -201,6 +203,10 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
     const chaves = new Map(selecionados.map((grupo) => [grupo, valores(grupo, ordem.coluna)[0] || '—']));
     selecionados.sort((a, b) => compararColuna(ordem.coluna, chaves.get(a), chaves.get(b))
       * (ordem.direcao === 'asc' ? 1 : -1));
+  }
+  if (query.graficos === true) {
+    await carregarTde(selecionados, entrada.tdes, executeQuery);
+    return { graficos: resumirCtes(selecionados, (grupo) => entrada.tdes.get(grupo.cte?.CHAVEACESSO)) };
   }
   if (query.exportar === true) {
     await Promise.all([

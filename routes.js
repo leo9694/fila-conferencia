@@ -2909,8 +2909,11 @@ async function responderAnaliseFrete(req, res) {
   try {
     const query = req.method === 'POST' ? (req.body || {}) : req.query;
     const exportar = req.path === '/transporte/analise-frete/excel';
-    if (exportar && !query.consultaId) return res.status(400).json({ erro: 'Consulte os dados antes de exportar.' });
-    const resultado = await carregarAnaliseFrete({ ...query, exportar, opcoesColuna: exportar ? undefined : query.opcoesColuna }, executeQuery);
+    const graficos = req.path === '/transporte/analise-frete/graficos';
+    if ((exportar || graficos) && !query.consultaId) return res.status(400).json({ erro: 'Consulte os dados antes de exportar ou analisar.' });
+    const resultado = await carregarAnaliseFrete({ ...query, exportar, graficos,
+      opcoesColuna: exportar || graficos ? undefined : query.opcoesColuna }, executeQuery);
+    if (graficos) res.setHeader('Cache-Control', 'private, no-store');
     if (exportar) {
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', 'attachment; filename="analise-de-frete.xlsx"');
@@ -2948,6 +2951,7 @@ router.post('/transporte/analise-frete/notas/:nunota/rastreamento/detalhes', asy
 });
 router.post('/transporte/analise-frete', responderAnaliseFrete);
 router.post('/transporte/analise-frete/excel', responderAnaliseFrete);
+router.post('/transporte/analise-frete/graficos', responderAnaliseFrete);
 
 router.get('/transporte/definicao-frete', async (req, res) => {
   let filtros;

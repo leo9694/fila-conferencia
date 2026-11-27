@@ -119,7 +119,7 @@
     }
   }
 
-  function secaoDetalhes(titulo, campos) {
+  function secaoDetalhes(titulo, campos = []) {
     const secao = document.createElement('section');
     if (titulo) {
       const topo = document.createElement('header');
@@ -128,6 +128,11 @@
       topo.appendChild(nome);
       secao.appendChild(topo);
     }
+    if (campos.length) secao.appendChild(listaDetalhes(campos));
+    return secao;
+  }
+
+  function listaDetalhes(campos) {
     const lista = document.createElement('dl');
     for (const [rotulo, valor] of campos) {
       const campo = document.createElement('div');
@@ -138,8 +143,7 @@
       campo.append(termo, descricao);
       lista.appendChild(campo);
     }
-    secao.appendChild(lista);
-    return secao;
+    return lista;
   }
 
   function linkDocumento(rotulo, url) {
@@ -158,11 +162,6 @@
     const tipo = Number(nota.CODTIPOPER) === 10 ? 'Nota de bonificação' : 'Nota de venda';
     $('detalhes-titulo').textContent = nota.NUMNOTA ? `${tipo} ${nota.NUMNOTA}` : tipo;
     $('detalhes-meta').textContent = `Nº único ${nota.NUNOTA ?? '—'} · ${dataBr(nota.DATA_PEDIDO)}`;
-    const situacao = $('detalhes-situacao');
-    const pendente = grupo.ctes.some((cte) => Number(cte.STATUS_IMPORTACAO) !== 2);
-    situacao.textContent = !grupo.ctes.length ? 'Sem CT-e' : pendente ? 'CT-e pendente' : 'CT-e importado';
-    situacao.classList.toggle('is-pendente', pendente);
-    situacao.classList.toggle('is-importado', grupo.ctes.length > 0 && !pendente);
     const rotuloFrete = grupo.compartilhado ? 'Frete rateado por peso' : grupo.agrupadoCte ? 'Frete real do grupo' : 'Frete real';
     const resumo = secaoDetalhes(null, [
       ['Valor da nota', moeda(nota.VLRNOTA)], [rotuloFrete, moeda(grupo.real)],
@@ -170,51 +169,69 @@
       ['Cliente', `${nota.CODPARC || '—'} - ${nota.CLIENTE || 'Cliente sem nome'}`]
     ]);
     resumo.className = 'analise-frete-detalhes-resumo';
+    const nunota = Number(nota.NUNOTA);
+    if (Number.isSafeInteger(nunota) && nunota > 0) {
+      const documentos = document.createElement('div');
+      documentos.className = 'analise-frete-acoes-documentos analise-frete-documentos-nota';
+      const url = `/api/fila-conferencia/notas/${nunota}/documentos`;
+      documentos.appendChild(linkDocumento('Abrir nota fiscal', `${url}/danfe`));
+      if (Number(nota.CODTIPOPER) !== 10) {
+        documentos.appendChild(linkDocumento('Abrir boleto', `${url}/boleto`));
+      }
+      resumo.appendChild(documentos);
+    }
     const corpo = $('detalhes-corpo');
-    corpo.replaceChildren(
-      resumo,
-      secaoDetalhes('Transporte', [
+    const transporte = secaoDetalhes('Transporte', [
         ['Destino', nota.CIDADE], ['Transportadora', nota.TRANSPORTADORA],
         ['Ordem de carga', nota.ORDEMCARGA || '—'], ['CIF/FOB', nota.CIF_FOB],
         ['Peso (kg)', numero(nota.PESO)], ['Volumes', numero(nota.QTDVOL)],
-        ['Frete no pedido', moeda(nota.VLRFRETE)], [rotuloFrete, moeda(grupo.real)]
-      ])
-    );
+        ['Frete no pedido', moeda(nota.VLRFRETE)]
+    ]);
+    transporte.className = 'analise-frete-detalhes-transporte';
+    const romaneio = urlRomaneio(nota);
+    if (romaneio) transporte.firstElementChild.appendChild(linkDocumento('Abrir ordem de carga', romaneio));
+    corpo.replaceChildren(resumo, transporte);
+    const simulacao = secaoDetalhes('Simulação de frete');
     for (const sugestao of grupo.simulacoes) {
-      corpo.appendChild(secaoDetalhes('Simulação de frete', [
+      simulacao.appendChild(listaDetalhes([
         ['Tabela', sugestao.codigo ? `${sugestao.codigo} - ${sugestao.tabela}` : sugestao.tabela],
         ['Região', sugestao.regiao || 'Rota direta'],
-        ['Frete sugerido', sugestao.erro ? 'Cálculo indisponível — revisar fórmula/rotas' : moeda(sugestao.valor)],
-        ['Diferença', grupo.grupoIncompleto ? 'CT-e com notas fora do período' : moeda(sugestao.diferenca)]
+        ['Frete sugerido', sugestao.erro ? 'Cálculo indisponível' : moeda(sugestao.valor)],
+        ['Diferença', moeda(grupo.grupoIncompleto ? null : sugestao.diferenca)]
       ]));
     }
-    if (!grupo.simulacoes.length) {
-      corpo.appendChild(secaoDetalhes('Simulação de frete', [['Tabela', 'Sem tabela/região aplicável à transportadora']]));
+    if (!grupo.simulacoes.length || grupo.grupoIncompleto) {
+      const aviso = document.createElement('p');
+      aviso.className = 'analise-frete-detalhes-aviso';
+      aviso.textContent = !grupo.simulacoes.length ? 'Nenhuma tabela aplicável' : 'Diferença indisponível: CT-e com notas fora do período.';
+      simulacao.appendChild(aviso);
     }
-    const romaneio = urlRomaneio(nota);
-    for (const [indice, cte] of grupo.ctes.entries()) {
+    corpo.appendChild(simulacao);
+    for (const cte of grupo.ctes) {
+      const importado = Number(cte.STATUS_IMPORTACAO) === 2;
       const secao = secaoDetalhes(`CT-e ${cte.NUM_CTE || '—'}`, [
-        ['Transportadora do CT-e', cte.TRANSPORTADORA_CTE],
-        ['Valor do CT-e', moeda(cte.FRETE_CTE_TOTAL ?? cte.FRETE_REAL)],
-        ['Situação do CT-e', Number(cte.STATUS_IMPORTACAO) === 2 ? 'Importado no Sankhya' : 'Pendente de importação']
+        ['Emissor', cte.TRANSPORTADORA_CTE],
+        ['Valor do CT-e', moeda(cte.FRETE_CTE_TOTAL ?? cte.FRETE_REAL)]
       ]);
       secao.className = 'analise-frete-detalhes-cte';
-      const statusCte = secao.querySelector('dl > div:last-child dd');
-      statusCte.className = `analise-frete-detalhes-status ${Number(cte.STATUS_IMPORTACAO) === 2 ? 'is-importado' : 'is-pendente'}`;
+      const statusCte = document.createElement('span');
+      statusCte.className = `analise-frete-detalhes-status ${importado ? 'is-importado' : 'is-pendente'}`;
+      statusCte.textContent = importado ? 'Importado' : 'Pendente de importação';
       const chave = String(cte.CHAVEACESSO || '');
       const acoes = document.createElement('div');
       acoes.className = 'analise-frete-acoes-documentos';
+      acoes.appendChild(statusCte);
       if (/^\d{44}$/.test(chave)) {
         acoes.appendChild(linkDocumento('Abrir CT-e', `/api/transporte/analise-frete/ctes/${chave}/visualizar`));
       }
-      if (romaneio && indice === 0) acoes.appendChild(linkDocumento('Abrir ordem de carga', romaneio));
-      if (acoes.childElementCount) secao.firstElementChild.appendChild(acoes);
+      secao.firstElementChild.appendChild(acoes);
       corpo.appendChild(secao);
     }
     if (!grupo.ctes.length) {
-      const secao = secaoDetalhes('CT-e', [['Vínculo', 'Sem CT-e emitido vinculado']]);
-      if (romaneio) secao.firstElementChild.appendChild(linkDocumento('Abrir ordem de carga', romaneio));
-      corpo.appendChild(secao);
+      const aviso = document.createElement('p');
+      aviso.className = 'analise-frete-detalhes-aviso';
+      aviso.textContent = 'Sem CT-e vinculado';
+      corpo.appendChild(aviso);
     }
     $('detalhes-dialogo').showModal();
     consultarEntregaNota(nota);
@@ -226,7 +243,7 @@
     if (consultaEntrega) consultaEntrega.abort();
     const controller = new AbortController();
     consultaEntrega = controller;
-    const painel = document.createElement('section');
+    const painel = document.createElement('div');
     painel.className = 'analise-frete-rastreamento';
     painel.setAttribute('aria-label', 'Status da entrega');
     painel.setAttribute('aria-live', 'polite');
@@ -239,7 +256,7 @@
     let dadosRastreamento = null;
     badge.setAttribute('aria-haspopup', 'dialog');
     badge.addEventListener('click', () => abrirHistoricoEntrega(nota, dadosRastreamento));
-    $('detalhes-corpo').prepend(painel);
+    $('detalhes-entrega').replaceChildren(painel);
     const nunota = Number(nota.NUNOTA);
     if (!Number.isSafeInteger(nunota) || nunota <= 0) {
       badge.textContent = 'PENDENTE'; badge.title = 'Nota sem identificação válida para rastreamento.'; return;
@@ -394,7 +411,8 @@
     const botao = $('exportar');
     if (!consultaId || !total || botao.disabled) return;
     botao.disabled = true;
-    botao.textContent = 'Exportando…';
+    const rotulo = botao.querySelector('span');
+    rotulo.textContent = 'Exportando…';
     try {
       const resposta = await fetch('/api/transporte/analise-frete/excel', {
         method: 'POST',
@@ -414,7 +432,7 @@
     } catch (erro) {
       if (erro.name !== 'AbortError' && consulta === atual) $('status').textContent = erro.message;
     } finally {
-      botao.textContent = 'Exportar Excel';
+      rotulo.textContent = 'Exportar Excel';
       if (consulta === atual) botao.disabled = !total;
     }
   }
@@ -522,16 +540,18 @@
   }
 
   async function carregar() {
+    window.AnaliseFreteGraficos?.fechar();
     ConsultaTabela.fecharMenu();
     consulta?.abort();
     const atual = new AbortController();
     consulta = atual;
-    $('status').textContent = 'Consultando notas, tabelas de frete e CT-es…';
+    $('status').textContent = 'Consultando fretes…';
     $('status').classList.add('is-loading');
     $('linhas').setAttribute('aria-busy', 'true');
     $('anterior').disabled = $('proxima').disabled = true;
     $('exportar').disabled = true;
-    $('pagina').textContent = '';
+    $('graficos').disabled = true;
+    $('limpar').disabled = true;
     try {
       const dados = await solicitarAnalise({ pagina, ...filtrosDaGrade() }, atual.signal);
       if (consulta !== atual) return;
@@ -542,17 +562,22 @@
       render(dados.linhas);
       prepararFiltrosColunas();
       renderizarTransportadoras(dados.transportadoras);
-      $('status').textContent = total ? `${numero(total)} registros · CT-es agrupados e notas sem CT-e. Filtros de coluna em todos os resultados.` : 'Nenhum registro encontrado para os filtros.';
+      $('status').textContent = total ? `${numero(total)} ${total === 1 ? 'resultado' : 'resultados'}` : 'Nenhum frete encontrado.';
+      tabela.hidden = !total && !filtrosColunas.size;
+      $('paginacao').hidden = !total;
       $('pagina').textContent = `Página ${pagina} de ${Math.max(1, Math.ceil(total / tamanhoPagina))}`;
       $('anterior').disabled = pagina <= 1;
       $('proxima').disabled = pagina * tamanhoPagina >= total;
       $('exportar').disabled = !total;
+      $('graficos').disabled = !total;
     } catch (erro) {
       if (erro.name !== 'AbortError' && consulta === atual) $('status').textContent = erro.message;
     } finally {
       if (consulta === atual) {
         $('linhas').removeAttribute('aria-busy');
         $('status').classList.remove('is-loading');
+        $('limpar').hidden = !filtrosColunas.size;
+        $('limpar').disabled = false;
       }
     }
   }
@@ -590,7 +615,7 @@
   let larguraBarra = 0;
   const observarLarguras = new ResizeObserver(() => {
     const alcance = tabela.scrollWidth - tabela.clientWidth;
-    barraHorizontal.hidden = alcance <= 0;
+    barraHorizontal.hidden = tabela.hidden || alcance <= 0;
     if (barraHorizontal.hidden) return;
     const largura = barraHorizontal.clientWidth + alcance;
     if (largura === larguraBarra) return;
@@ -614,6 +639,17 @@
 
   $('form').addEventListener('submit', (e) => { e.preventDefault(); consultar(); });
   $('exportar').addEventListener('click', exportarExcel);
+  $('limpar').addEventListener('click', () => {
+    if (!filtrosColunas.size) return;
+    filtrosColunas.clear();
+    pagina = 1;
+    carregar();
+  });
+  $('graficos').addEventListener('click', () => {
+    if (consultaId && total && !$('graficos').disabled) {
+      window.AnaliseFreteGraficos.abrir({ ...filtros, consultaId, ...filtrosDaGrade() });
+    }
+  });
   $('transportadora-trigger').addEventListener('click', () => {
     const abrir = $('transportadora-opcoes').hidden;
     $('transportadora-opcoes').hidden = !abrir;
@@ -640,7 +676,7 @@
       atualizarStatusCte();
       atualizarDatas();
       if (!filtros) {
-        $('status').textContent = 'Defina os filtros e clique em Consultar.';
+        $('status').textContent = 'Pronto para consultar';
         $('anterior').disabled = true;
         $('proxima').disabled = true;
         $('pagina').textContent = '';
@@ -649,7 +685,8 @@
     limparSessao() {
       consulta?.abort(); consulta = null; filtros = null; pagina = 1; total = 0;
       consultaId = null;
-      $('exportar').disabled = true;
+      $('exportar').disabled = $('graficos').disabled = true;
+      tabela.hidden = barraHorizontal.hidden = $('paginacao').hidden = $('limpar').hidden = true;
       filtrosColunas.clear();
       opcoesColunas.clear();
       ordemColuna = null;
