@@ -2,11 +2,13 @@ const centavos = (valor) => valor != null && valor !== '' && Number.isFinite(Num
   ? Math.round(Number(valor) * 100) : null;
 
 function resumirCtes(grupos, obterTaxas) {
-  const resumo = { totalCtes: 0, notasSemCte: 0, fretesSemValor: 0, frete: 0,
+  const resumo = { faturado: 0, totalCtes: 0, notasSemCte: 0, fretesSemValor: 0, frete: 0,
     tde: { valor: 0, quantidade: 0, conhecidos: 0 }, tda: { valor: 0, quantidade: 0, conhecidos: 0 },
     incidencia: { ambas: 0, somenteTde: 0, somenteTda: 0, semTaxas: 0, indisponivel: 0 },
     composicao: { frete: 0, tde: 0, tda: 0, outros: 0, ctes: 0 }, transportadoras: [] };
   const ctes = new Set();
+  const vendas = new Set();
+  const vendasPorTransportadora = new Map();
   const semCte = new Set();
   const transportadoras = new Map();
   for (const grupo of grupos) {
@@ -16,9 +18,27 @@ function resumirCtes(grupos, obterTaxas) {
     ctes.add(c.CHAVEACESSO);
     resumo.totalCtes++;
     const nome = String(c.TRANSPORTADORA_CTE || 'Transportadora do CT-e não informada');
-    if (!transportadoras.has(nome)) transportadoras.set(nome, { nome, ctes: 0, frete: 0, fretesSemValor: 0,
-      tde: { valor: 0, quantidade: 0, conhecidos: 0 }, tda: { valor: 0, quantidade: 0, conhecidos: 0 } });
+    if (!transportadoras.has(nome)) {
+      transportadoras.set(nome, { nome, faturado: 0, ctes: 0, frete: 0, fretesSemValor: 0,
+        tde: { valor: 0, quantidade: 0, conhecidos: 0 }, tda: { valor: 0, quantidade: 0, conhecidos: 0 } });
+      vendasPorTransportadora.set(nome, new Set());
+    }
     const transportadora = transportadoras.get(nome);
+    const vendasDoEmissor = vendasPorTransportadora.get(nome);
+    for (const nota of grupo.notas) {
+      if (Number(nota.CODTIPOPER) !== 35 || nota.NUNOTA == null) continue;
+      const id = String(nota.NUNOTA);
+      const valor = centavos(nota.VLRNOTA);
+      if (valor == null) continue;
+      if (!vendas.has(id)) {
+        vendas.add(id);
+        resumo.faturado += valor;
+      }
+      if (!vendasDoEmissor.has(id)) {
+        vendasDoEmissor.add(id);
+        transportadora.faturado += valor;
+      }
+    }
     transportadora.ctes++;
     const frete = centavos(c.FRETE_CTE_TOTAL);
     if (frete != null) { resumo.frete += frete; transportadora.frete += frete; }
@@ -50,6 +70,7 @@ function resumirCtes(grupos, obterTaxas) {
   resumo.transportadoras = [...transportadoras.values()].sort((a, b) =>
     (b.tde.valor + b.tda.valor) - (a.tde.valor + a.tda.valor) || a.nome.localeCompare(b.nome, 'pt-BR'));
   const converter = (objeto) => {
+    objeto.faturado /= 100;
     objeto.frete /= 100;
     objeto.tde.valor /= 100;
     objeto.tda.valor /= 100;

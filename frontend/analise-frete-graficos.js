@@ -38,6 +38,7 @@
     }
     const indicadores = criar('div', 'frete-graficos-indicadores');
     for (const [titulo, valor, detalhe, tipo] of [
+      ['Total faturado', moeda(r.faturado), 'Notas de venda com CT-e', ''],
       ['CT-es analisados', numero(r.totalCtes), r.notasSemCte ? `${numero(r.notasSemCte)} notas sem CT-e` : '', ''],
       ['Frete total', r.fretesSemValor < r.totalCtes ? moeda(r.frete) : '—',
         r.fretesSemValor ? `${numero(r.fretesSemValor)} sem valor de frete` : '', ''],
@@ -134,14 +135,14 @@
     scroll.setAttribute('role', 'region');
     scroll.setAttribute('aria-label', 'Resumo por transportadora');
     const tabela = criar('table'); const head = criar('thead'); const linha = criar('tr');
-    for (const titulo of ['Transportadora', 'CT-es', 'Frete', 'TDE', 'TDA']) {
+    for (const titulo of ['Transportadora', 'Valor faturado', 'CT-es', 'Frete', 'TDE', 'TDA']) {
       const th = criar('th', '', titulo); th.scope = 'col'; linha.append(th);
     }
     head.append(linha); tabela.append(head); const body = criar('tbody');
     for (const t of r.transportadoras) {
       const tr = criar('tr');
       const emissor = criar('th', '', t.nome); emissor.scope = 'row';
-      tr.append(emissor, criar('td', '', numero(t.ctes)),
+      tr.append(emissor, criar('td', '', moeda(t.faturado)), criar('td', '', numero(t.ctes)),
         criar('td', '', t.fretesSemValor < t.ctes ? moeda(t.frete) : '—'));
       for (const taxa of [t.tde, t.tda]) {
         const celula = criar('td');
@@ -156,6 +157,7 @@
     tabela.append(body); scroll.append(tabela); detalhe.append(scroll); corpo.append(detalhe);
     const leitura = criar('details', 'frete-graficos-leitura');
     leitura.append(criar('summary', '', 'Como ler os dados'),
+      criar('p', '', 'O faturamento soma as notas de venda da seleção com CT-e. Uma nota conta uma vez no total e uma vez por transportadora vinculada, por isso a soma das linhas pode superar o total.'),
       criar('p', '', `XMLs disponíveis: TDE ${numero(r.tde.conhecidos)}/${numero(r.totalCtes)} · TDA ${numero(r.tda.conhecidos)}/${numero(r.totalCtes)}. Os percentuais da tabela usam os XMLs disponíveis para cada taxa.`),
       criar('p', '', 'Cada CT-e conta uma vez pelo frete integral, mesmo se incluir notas fora dos filtros. TDE e TDA fazem parte do frete. A composição considera CT-es com as duas taxas conhecidas e compatíveis com o valor do frete. O gráfico de transportadoras mostra até oito emissores por métrica.'));
     corpo.append(leitura);

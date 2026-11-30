@@ -359,7 +359,7 @@
 .frete-graficos-corpo { display: grid; gap: 12px; padding: 14px 18px 18px; }
 .frete-graficos-dialogo button { min-height: 34px; border: 1px solid #b8d7cd; border-radius: 8px; padding: 5px 12px; background: #fff; color: #076b5d; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
 .frete-graficos-dialogo :is(button, summary, .frete-graficos-tabela-wrap):focus-visible { outline: 2px solid #087f6d; outline-offset: 2px; }
-.frete-graficos-indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.frete-graficos-indicadores { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .frete-graficos-indicador { display: flex; min-width: 0; flex-direction: column; gap: 5px; border: 1px solid #dbe7e3; border-radius: 10px; padding: 12px 14px; background: #fff; }
 .frete-graficos-indicador > span { font-size: 12px; color: #607c8c; }
 .frete-graficos-indicador > strong { font-size: 22px; letter-spacing: -.4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -408,6 +408,7 @@
 .frete-graficos-vazio { margin: 0; padding: 12px 0; color: #526e7d; font-size: 13px; }
 @media (max-width: 850px) {
   .frete-graficos-indicadores { grid-template-columns: 1fr 1fr; }
+  .frete-graficos-indicador:first-child { grid-column: 1 / -1; }
   .frete-graficos-grade { grid-template-columns: 1fr; }
 }
 @media (max-width: 500px) {

@@ -33,10 +33,25 @@ test('XML indisponível não é classificado como isento e composição exclui v
   assert.equal(resumirCtes([grupo('f', null)], () => ({})).fretesSemValor, 1);
 });
 
+test('faturamento considera vendas com CT-e uma vez no total e uma vez por transportadora', () => {
+  const venda = { NUNOTA: 1, CODTIPOPER: 35, VLRNOTA: '125.35' };
+  const outraVenda = { NUNOTA: 2, CODTIPOPER: '35', VLRNOTA: 200.29 };
+  const bonificacao = { NUNOTA: 3, CODTIPOPER: 10, VLRNOTA: 90 };
+  const semCte = { NUNOTA: 4, CODTIPOPER: 35, VLRNOTA: 400 };
+  const r = resumirCtes([
+    { ...grupo('a', 100, 'Transportadora A'), notas: [venda, bonificacao] },
+    { ...grupo('b', 100, 'Transportadora A'), notas: [venda, outraVenda] },
+    { ...grupo('c', 100, 'Transportadora B'), notas: [venda] },
+    { cte: null, notas: [semCte] }
+  ], () => conhecidas(null, null));
+  assert.equal(r.faturado, 325.64);
+  assert.deepEqual(r.transportadoras.map(({ faturado }) => faturado), [325.64, 125.35]);
+});
+
 test('gráficos usam filtros em todas as páginas e carregam taxas em lote sem simular fretes desnecessariamente', async () => {
   const chaves = Array.from({ length: 35 }, (_, i) => String(i + 1).padStart(44, '0'));
   const notas = chaves.map((CHAVEACESSO, i) => ({ NUNOTA: i + 1, NUMNOTA: i + 1, CODEMP: 1,
-    CHAVEACESSO, TRANSPORTADORA_CTE: 'Emissor', FRETE_CTE_TOTAL: 100, CLIENTE: 'Cliente' }));
+    CHAVEACESSO, CODTIPOPER: 35, VLRNOTA: 500, TRANSPORTADORA_CTE: 'Emissor', FRETE_CTE_TOTAL: 100, CLIENTE: 'Cliente' }));
   let xml = 0; let simulacoes = 0; let bases = 0;
   const executar = async (sql) => {
     if (sql.startsWith('WITH NOTAS')) { bases++; return notas; }
@@ -51,12 +66,14 @@ test('gráficos usam filtros em todas as páginas e carregam taxas em lote sem s
   const antes = simulacoes;
   const completa = await carregarAnaliseFrete({ ...filtros, consultaId: primeira.consultaId, graficos: true }, executar);
   assert.equal(completa.graficos.totalCtes, 35);
+  assert.equal(completa.graficos.faturado, 17500);
   assert.equal(completa.graficos.tda.valor, 350);
   assert.equal(completa.graficos.tde.conhecidos, 35);
   assert.equal(completa.graficos.incidencia.somenteTda, 35);
   const filtrada = await carregarAnaliseFrete({ ...filtros, consultaId: primeira.consultaId,
     graficos: true, filtrosColunas: { nota: ['35'] } }, executar);
   assert.equal(filtrada.graficos.totalCtes, 1);
+  assert.equal(filtrada.graficos.faturado, 500);
   assert.equal(filtrada.graficos.tda.valor, 10);
   assert.equal(bases, 1);
   assert.equal(xml, 2);
