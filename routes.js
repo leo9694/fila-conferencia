@@ -7603,6 +7603,21 @@ router.post('/fila-conferencia/confirmar', async (req, res) => {
       return;
     }
 
+    if (modo === 'entrada' && String(pedido.STATUSNOTA).trim().toUpperCase() !== 'L') {
+      const dataFaturamento = formatarDataHoraSankhya().slice(0, 10);
+      await atualizarRegistroApi('CabecalhoNota', { NUNOTA: nunota }, { DTFATUR: `${dataFaturamento} 00:00:00` });
+      const [notaAtualizada] = await executeQuery(`
+        SELECT TO_CHAR(DTFATUR, 'DD/MM/YYYY') AS DATA_FATURAMENTO
+        FROM TGFCAB
+        WHERE NUNOTA = ${nunota}
+      `);
+      if (notaAtualizada?.DATA_FATURAMENTO !== dataFaturamento) {
+        throw Object.assign(new Error('O Sankhya não gravou a data de faturamento. A confirmação da nota ainda não foi solicitada.'), {
+          statusCode: 409
+        });
+      }
+    }
+
     try {
       resultadoFinalizacao = await finalizarConferenciaNativa(nuconf, nunota);
 

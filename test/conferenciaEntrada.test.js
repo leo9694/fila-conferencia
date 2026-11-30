@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const {
   consolidarLeiturasEntrada,
   consolidarDetalhesNativosEntrada,
@@ -17,6 +19,64 @@ const {
   documentosAuxiliaresConferencia,
   retornoPossuiDocumentosAuxiliares
 } = require('../api/conferenciaEntrada');
+
+test('confirmação de entrada grava e verifica a data de faturamento antes de chamar o Sankhya', async () => {
+  const fonte = fs.readFileSync(require.resolve('../routes.js'), 'utf8');
+  const rota = fonte.slice(fonte.indexOf("router.post('/fila-conferencia/confirmar',"),
+    fonte.indexOf("router.get('/fila-conferencia/pedidos/:nunota/documentos'"));
+  for (const caso of ['pendente', 'ja-confirmada', 'gravacao-recusada', 'data-nao-gravada']) {
+    let handler;
+    const eventos = [];
+    let finalizada = false;
+    const ctx = vm.createContext({
+      router: { post(_url, fn) { handler = fn; } },
+      obterNumeroInteiro: Number, obterCodigoUsuario: Number, normalizarNumero: Number,
+      obterModoConferencia: () => 'entrada', sqlTopsConferencia: () => '13', tipoMovimentoConferencia: () => 'C',
+      conferenciaSaidaPorNota: () => false, condicaoStatusConferencia: () => '1=1',
+      finalizacoesConferenciaEmAndamento: new Set(), validarVersaoLotesConferencia() {},
+      erroProntidaoConferenciaEntrada, formatarDataHoraSankhya: () => '30/11/2026 14:35:00',
+      executeQuery: async (sql) => {
+        if (sql.includes('FROM TGFCAB CAB')) return [{ NUNOTA: 123, NUCONFATUAL: 9, NUCCO: 1, STATUS: 'A',
+          STATUSNOTA: caso === 'ja-confirmada' ? 'L' : 'A', LIBCONF: 'S', QTD_ITENS: 1 }];
+        if (sql.includes('FROM TSIUSU')) return [{ CODUSU: 72 }];
+        if (sql.includes('FROM TGFITE ITE')) return [{ SEQUENCIA: 1, CODPROD: 1, QTDNEG: 10 }];
+        if (sql.includes('FROM TGFCON2')) return [{ NUCONF: 9, NUNOTAORIG: 123, STATUS: finalizada ? 'F' : 'A' }];
+        if (sql.includes('TO_CHAR(DTFATUR')) {
+          eventos.push('verificar');
+          return [{ DATA_FATURAMENTO: caso === 'data-nao-gravada' ? '28/11/2026' : '30/11/2026' }];
+        }
+        assert.fail(sql);
+      },
+      atualizarRegistroApi: async (entidade, chave, campos) => {
+        if (!Object.hasOwn(campos, 'DTFATUR')) return;
+        assert.equal(entidade, 'CabecalhoNota');
+        assert.equal(chave.NUNOTA, 123);
+        assert.equal(campos.DTFATUR, '30/11/2026 00:00:00');
+        eventos.push('gravar');
+        if (caso === 'gravacao-recusada') throw new Error('Data bloqueada pelo Sankhya');
+      },
+      normalizarItensExtrasConferenciaEntrada: async (itens) => itens,
+      desmembrarItensEntradaPorLote: async ({ itensPedido }) => ({ itensPedido, separacoes: [] }),
+      aplicarControlesEntradaNaNota: async () => [], prepararDatasEstoqueEntrada: async () => [],
+      enfileirarSincronizacaoEntrada: async (_id, fn) => fn(), sincronizarDetalhesConferenciaEntrada: async () => {},
+      finalizarConferenciaNativa: async () => { eventos.push('confirmar'); finalizada = true; },
+      deveAplicarDivergenciaEntrada: () => false,
+      preservarConferenteFinalizacao: async () => {}, consultarFaturamentoExistente: async () => null,
+      documentosAuxiliaresConferencia, conferenciaProgressStore: { remover() {} }, console: { error() {} }
+    });
+    vm.runInContext(rota, ctx);
+    const res = { code: 200, status(code) { this.code = code; return this; }, json(payload) { this.payload = payload; } };
+    await handler({ usuario: { codUsu: 72 }, body: { nunota: 123, modo: 'entrada', volumes: 1,
+      itens: [{ sequencia: 1, qtdConferida: 10, qtdCortada: 0 }] } }, res);
+    const esperados = {
+      pendente: [200, ['gravar', 'verificar', 'confirmar']],
+      'ja-confirmada': [200, ['confirmar']],
+      'gravacao-recusada': [500, ['gravar']],
+      'data-nao-gravada': [409, ['gravar', 'verificar']]
+    };
+    assert.deepEqual([res.code, eventos], esperados[caso], JSON.stringify(res.payload));
+  }
+});
 
 test('planeja datas para lotes novos mesmo sem posição de estoque existente', () => {
   const datas = planejarDatasEstoqueEntrada([
