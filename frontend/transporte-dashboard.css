@@ -359,10 +359,10 @@
 .frete-graficos-corpo { display: grid; gap: 12px; padding: 14px 18px 18px; }
 .frete-graficos-dialogo button { min-height: 34px; border: 1px solid #b8d7cd; border-radius: 8px; padding: 5px 12px; background: #fff; color: #076b5d; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
 .frete-graficos-dialogo :is(button, summary, .frete-graficos-tabela-wrap):focus-visible { outline: 2px solid #087f6d; outline-offset: 2px; }
-.frete-graficos-indicadores { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-.frete-graficos-indicador { display: flex; min-width: 0; flex-direction: column; gap: 5px; border: 1px solid #dbe7e3; border-radius: 10px; padding: 12px 14px; background: #fff; }
+.frete-graficos-indicadores { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr)); gap: 12px; }
+.frete-graficos-indicador { display: flex; container-type: inline-size; min-width: 0; flex-direction: column; gap: 5px; border: 1px solid #dbe7e3; border-radius: 10px; padding: 12px 14px; background: #fff; }
 .frete-graficos-indicador > span { font-size: 12px; color: #607c8c; }
-.frete-graficos-indicador > strong { font-size: 22px; letter-spacing: -.4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.frete-graficos-indicador > strong { font-size: clamp(10px, 9.5cqi, 22px); letter-spacing: -.4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .frete-graficos-indicador small { font-size: 11px; line-height: 1.5; color: #607c8c; }
 .frete-graficos-indicador.is-tde { background: #e4f4ed; border-color: #c9e7dc; }
 .frete-graficos-indicador.is-tde > strong { color: #087f6d; }
@@ -416,7 +416,6 @@
   .frete-graficos-dialogo > header, .frete-graficos-corpo { padding: 12px; }
   .frete-graficos-dialogo h2 { font-size: 18px; }
   .frete-graficos-indicador { padding: 10px; }
-  .frete-graficos-indicador > strong { font-size: 18px; }
   .frete-graficos-distribuicao { gap: 10px; }
   .frete-graficos-donut { flex-basis: 86px; width: 86px; height: 86px; }
   .frete-graficos-donut > div { width: 64px; height: 64px; }
