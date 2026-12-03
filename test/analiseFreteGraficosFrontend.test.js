@@ -39,8 +39,8 @@ test('painel carrega a seleção, apresenta os gráficos e permite alternar quan
   const corpo = dialogo().children[1];
   assert.match(corpo.children[0].children[0].textContent, /Total faturado.*500,00/);
   assert.match(corpo.children[0].textContent, /20,00% do faturamento/);
-  const custos = corpo.children.find(secao => secao.textContent.startsWith('Frete sobre o faturamento'));
-  assert.match(custos.textContent, /<Emissor>20,00%/);
+  const custos = corpo.children.find(secao => secao.className.includes('frete-graficos-financeiro'));
+  assert.match(custos.textContent, /<Emissor>R\$\s100,00 · 100,00%20,00% sobre/);
   const ranking = corpo.children.find(secao => secao.textContent.startsWith('Taxas por transportadora'));
   const botoes = ranking.children[0].children[1];
   botoes.children[1].click();
@@ -62,11 +62,10 @@ test('não apresenta percentual geral como completo quando há CT-e sem valor de
   const { api, dialogo } = ambiente(async () => ({ ok: true, json: async () => ({ graficos: resumo }) }));
   await api.abrir({ consultaId: 'x' });
   assert.match(dialogo().textContent, /Percentual geral indisponível/);
-  assert.match(dialogo().textContent, /Emissor A7,51%/);
-  assert.doesNotMatch(dialogo().textContent, /Emissor B\d+,\d+%/);
+  assert.match(dialogo().textContent, /Distribuição do custo total indisponível/);
 });
 
-test('compara total e transportadoras na mesma escala mostrando as bases de faturamento', async () => {
+test('pizzas usam o faturamento e o frete total como bases distintas', async () => {
   const resumo = resumirCtes([
     { cte: { CHAVEACESSO: 'a', FRETE_CTE_TOTAL: 76.60, TRANSPORTADORA_CTE: 'Carvalima' },
       notas: [{ NUNOTA: 1, CODTIPOPER: 35, VLRNOTA: 1000 }] },
@@ -75,13 +74,10 @@ test('compara total e transportadoras na mesma escala mostrando as bases de fatu
   ], () => ({}));
   const { api, dialogo } = ambiente(async () => ({ ok: true, json: async () => ({ graficos: resumo }) }));
   await api.abrir({ consultaId: 'x' });
-  const secao = dialogo().children[1].children.find(el => el.textContent.startsWith('Frete sobre o faturamento'));
-  const [total, carvalima] = secao.children.find(el => el.className === 'frete-graficos-custos').children;
-  assert.match(total.textContent, /Total da seleção5,09%.*101,80 de frete sobre R\$\s2\.000,00 faturados/);
-  assert.match(carvalima.textContent, /Carvalima7,66%.*76,60 de frete sobre R\$\s1\.000,00 faturados/);
-  const largura = linha => parseFloat(linha.children[1].children[0].style.width);
-  assert.equal(largura(carvalima), 100);
-  assert.equal(Math.round(largura(total)), 66);
+  const [total, emissores] = dialogo().children[1].children.find(el => el.className.includes('frete-graficos-financeiro')).children;
+  assert.match(total.textContent, /Custo total do freteR\$\s101,80 · 5,09%/);
+  assert.match(total.textContent, /descontar o freteR\$\s1\.898,20 · 94,91%/);
+  assert.match(emissores.textContent, /CarvalimaR\$\s76,60 · 75,25%7,66% sobre R\$\s1\.000,00 faturados/);
 });
 
 test('fechar o painel cancela a consulta e ignora resposta tardia', async () => {

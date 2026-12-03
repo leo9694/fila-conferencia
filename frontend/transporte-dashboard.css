@@ -392,9 +392,18 @@
 .frete-graficos-alternar button { min-height: 30px; border-color: transparent; border-radius: 6px; background: transparent; }
 .frete-graficos-alternar button[aria-pressed="true"] { color: #fff; background: #087f6d; border-color: #087f6d; }
 .frete-graficos-ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
-.frete-graficos-custos > .frete-graficos-barra { margin: 0; padding: 9px 0; border-top: 1px solid #e1ebe6; }
-.frete-graficos-custos .frete-graficos-barra-rotulo strong { white-space: nowrap; }
-.frete-graficos-custos-base { display: block; margin-top: 5px; color: #526e7d; font-size: 11px; }
+.frete-graficos-pizza-layout { display: grid; grid-template-columns: 136px minmax(0, 1fr); align-items: center; gap: 16px; }
+.frete-graficos-pizza { width: 136px; aspect-ratio: 1; border-radius: 50%; }
+.frete-graficos-pizza-legenda { list-style: none; margin: 0; padding: 0 5px 0 0; max-height: 184px; overflow: auto; }
+.frete-graficos-pizza-legenda li { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid #e1ebe6; font-size: 12px; overflow-wrap: anywhere; }
+.frete-graficos-pizza-legenda i { flex: 0 0 9px; height: 9px; border-radius: 50%; margin-top: 4px; }
+.frete-graficos-pizza-legenda :is(strong, small) { display: block; margin-top: 2px; }
+.frete-graficos-pizza-legenda small { color: #526e7d; }
+.frete-graficos-pizza-legenda:focus-visible { outline: 2px solid #087f6d; outline-offset: -2px; }
+@media (max-width: 420px) {
+  .frete-graficos-pizza-layout { grid-template-columns: minmax(0, 1fr); }
+  .frete-graficos-pizza-layout > .frete-graficos-pizza { justify-self: center; }
+}
 .frete-graficos-ranking-item { padding: 10px 12px 3px; border-radius: 8px; background: #f5f9f7; }
 .frete-graficos-ranking-item h4 { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
 .frete-graficos-tabela-wrap { overflow-x: auto; }
