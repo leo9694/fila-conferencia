@@ -63,19 +63,25 @@
     corpo.append(indicadores);
     const custos = cartao('Frete sobre o faturamento');
     const total = pesoFrete(r);
-    custos.append(criar('p', 'frete-graficos-ajuda', total == null
-      ? 'Percentual geral indisponível para esta seleção.'
-      : `${formatarPesoFrete(total)} no total · ${moeda(r.frete)} de frete sobre ${moeda(r.faturado)} faturados`));
-    const emissores = r.transportadoras.map(t => ({ nome: t.nome, percentual: pesoFrete(t) }))
+    custos.append(criar('p', 'frete-graficos-ajuda',
+      'O percentual indica quanto se gasta com frete a cada R$ 100 faturados. O total usa todas as notas de venda da seleção com CT-e. Cada transportadora usa o faturamento das notas vinculadas a ela, por isso pode ficar acima ou abaixo do total.'));
+    if (total == null) custos.append(criar('p', 'frete-graficos-ajuda', 'Percentual geral indisponível para esta seleção.'));
+    const emissores = r.transportadoras.map(t => ({ ...t, percentual: pesoFrete(t) }))
       .filter(t => t.percentual != null).sort((a, b) => b.percentual - a.percentual).slice(0, 8);
-    if (emissores.length) {
-      const comparacao = criar('div', 'frete-graficos-ranking');
-      const escala = Math.max(0, ...emissores.map(t => t.percentual));
-      for (const t of emissores) {
-        comparacao.append(barra(t.nome, t.percentual, escala, cores.tde, formatarPesoFrete));
+    const linhas = total == null ? emissores : [
+      { nome: 'Total da seleção', percentual: total, frete: r.frete, faturado: r.faturado, geral: true }, ...emissores
+    ];
+    if (linhas.length) {
+      const comparacao = criar('div', 'frete-graficos-custos');
+      const escala = Math.max(0, ...linhas.map(t => t.percentual));
+      for (const t of linhas) {
+        const linha = barra(t.nome, t.percentual, escala, t.geral ? cores.ambas : cores.tde, formatarPesoFrete);
+        linha.append(criar('small', 'frete-graficos-custos-base', `${moeda(t.frete)} de frete sobre ${moeda(t.faturado)} faturados`));
+        comparacao.append(linha);
       }
       custos.append(comparacao);
-    } else {
+    }
+    if (!emissores.length) {
       custos.append(criar('p', 'frete-graficos-vazio', 'Nenhuma transportadora com base para calcular o percentual.'));
     }
     corpo.append(custos);

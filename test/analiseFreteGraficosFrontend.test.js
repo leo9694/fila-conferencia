@@ -66,6 +66,24 @@ test('não apresenta percentual geral como completo quando há CT-e sem valor de
   assert.doesNotMatch(dialogo().textContent, /Emissor B\d+,\d+%/);
 });
 
+test('compara total e transportadoras na mesma escala mostrando as bases de faturamento', async () => {
+  const resumo = resumirCtes([
+    { cte: { CHAVEACESSO: 'a', FRETE_CTE_TOTAL: 76.60, TRANSPORTADORA_CTE: 'Carvalima' },
+      notas: [{ NUNOTA: 1, CODTIPOPER: 35, VLRNOTA: 1000 }] },
+    { cte: { CHAVEACESSO: 'b', FRETE_CTE_TOTAL: 25.20, TRANSPORTADORA_CTE: 'Outra' },
+      notas: [{ NUNOTA: 2, CODTIPOPER: 35, VLRNOTA: 1000 }] }
+  ], () => ({}));
+  const { api, dialogo } = ambiente(async () => ({ ok: true, json: async () => ({ graficos: resumo }) }));
+  await api.abrir({ consultaId: 'x' });
+  const secao = dialogo().children[1].children.find(el => el.textContent.startsWith('Frete sobre o faturamento'));
+  const [total, carvalima] = secao.children.find(el => el.className === 'frete-graficos-custos').children;
+  assert.match(total.textContent, /Total da seleção5,09%.*101,80 de frete sobre R\$\s2\.000,00 faturados/);
+  assert.match(carvalima.textContent, /Carvalima7,66%.*76,60 de frete sobre R\$\s1\.000,00 faturados/);
+  const largura = linha => parseFloat(linha.children[1].children[0].style.width);
+  assert.equal(largura(carvalima), 100);
+  assert.equal(Math.round(largura(total)), 66);
+});
+
 test('fechar o painel cancela a consulta e ignora resposta tardia', async () => {
   let resolver; let sinal;
   const { api, dialogo } = ambiente(async (_, opcoes) => { sinal = opcoes.signal; return new Promise(r => { resolver = r; }); });

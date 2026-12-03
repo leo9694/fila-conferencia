@@ -392,6 +392,9 @@
 .frete-graficos-alternar button { min-height: 30px; border-color: transparent; border-radius: 6px; background: transparent; }
 .frete-graficos-alternar button[aria-pressed="true"] { color: #fff; background: #087f6d; border-color: #087f6d; }
 .frete-graficos-ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.frete-graficos-custos > .frete-graficos-barra { margin: 0; padding: 9px 0; border-top: 1px solid #e1ebe6; }
+.frete-graficos-custos .frete-graficos-barra-rotulo strong { white-space: nowrap; }
+.frete-graficos-custos-base { display: block; margin-top: 5px; color: #526e7d; font-size: 11px; }
 .frete-graficos-ranking-item { padding: 10px 12px 3px; border-radius: 8px; background: #f5f9f7; }
 .frete-graficos-ranking-item h4 { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
 .frete-graficos-tabela-wrap { overflow-x: auto; }
