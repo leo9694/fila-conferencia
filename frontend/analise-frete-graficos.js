@@ -2,6 +2,10 @@
   const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const numero = (v) => Number(v || 0).toLocaleString('pt-BR');
   const percentual = (v, total) => `${(total > 0 ? v / total * 100 : 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  const pesoFrete = (dados) => dados.faturado > 0 && dados.fretesSemValor === 0
+    ? dados.frete / dados.faturado * 100 : null;
+  const formatarPesoFrete = (valor) => valor == null ? '—'
+    : valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
   const cores = { tde: '#087f6d', tda: '#df9438', ambas: '#5379b3', sem: '#b7ccc6', desconhecido: '#d8dee4' };
   let dialogo;
   let corpo;
@@ -23,7 +27,7 @@
     rotulo.append(criar('span', '', nome), criar('strong', '', formatar(valor)));
     const trilho = criar('div', 'frete-graficos-trilho');
     const medida = criar('div');
-    medida.style.width = `${Math.min(100, maximo > 0 ? valor / maximo * 100 : 0)}%`;
+    medida.style.width = `${Math.max(0, Math.min(100, maximo > 0 ? valor / maximo * 100 : 0))}%`;
     medida.style.background = cor;
     trilho.append(medida);
     linha.title = `${nome}: ${formatar(valor)}`;
@@ -41,7 +45,8 @@
       ['Total faturado', moeda(r.faturado), 'Notas de venda com CT-e', ''],
       ['CT-es analisados', numero(r.totalCtes), r.notasSemCte ? `${numero(r.notasSemCte)} notas sem CT-e` : '', ''],
       ['Frete total', r.fretesSemValor < r.totalCtes ? moeda(r.frete) : '—',
-        r.fretesSemValor ? `${numero(r.fretesSemValor)} sem valor de frete` : '', ''],
+        r.fretesSemValor ? `${numero(r.fretesSemValor)} sem valor de frete`
+          : pesoFrete(r) == null ? '' : `${formatarPesoFrete(pesoFrete(r))} do faturamento`, ''],
       ...['tde', 'tda'].map((tipo) => {
         const taxa = r[tipo];
         const detalhe = taxa.conhecidos
@@ -56,6 +61,24 @@
       indicadores.append(item);
     }
     corpo.append(indicadores);
+    const custos = cartao('Frete sobre o faturamento');
+    const total = pesoFrete(r);
+    custos.append(criar('p', 'frete-graficos-ajuda', total == null
+      ? 'Percentual geral indisponível para esta seleção.'
+      : `${formatarPesoFrete(total)} no total · ${moeda(r.frete)} de frete sobre ${moeda(r.faturado)} faturados`));
+    const emissores = r.transportadoras.map(t => ({ nome: t.nome, percentual: pesoFrete(t) }))
+      .filter(t => t.percentual != null).sort((a, b) => b.percentual - a.percentual).slice(0, 8);
+    if (emissores.length) {
+      const comparacao = criar('div', 'frete-graficos-ranking');
+      const escala = Math.max(0, ...emissores.map(t => t.percentual));
+      for (const t of emissores) {
+        comparacao.append(barra(t.nome, t.percentual, escala, cores.tde, formatarPesoFrete));
+      }
+      custos.append(comparacao);
+    } else {
+      custos.append(criar('p', 'frete-graficos-vazio', 'Nenhuma transportadora com base para calcular o percentual.'));
+    }
+    corpo.append(custos);
     const grade = criar('div', 'frete-graficos-grade');
     const incidencia = cartao('Frequência das taxas');
     const itens = [
@@ -135,7 +158,7 @@
     scroll.setAttribute('role', 'region');
     scroll.setAttribute('aria-label', 'Resumo por transportadora');
     const tabela = criar('table'); const head = criar('thead'); const linha = criar('tr');
-    for (const titulo of ['Transportadora', 'Valor faturado', 'CT-es', 'Frete', 'TDE', 'TDA']) {
+    for (const titulo of ['Transportadora', 'Valor faturado', 'CT-es', 'Frete', 'Frete / faturamento', 'TDE', 'TDA']) {
       const th = criar('th', '', titulo); th.scope = 'col'; linha.append(th);
     }
     head.append(linha); tabela.append(head); const body = criar('tbody');
@@ -143,7 +166,8 @@
       const tr = criar('tr');
       const emissor = criar('th', '', t.nome); emissor.scope = 'row';
       tr.append(emissor, criar('td', '', moeda(t.faturado)), criar('td', '', numero(t.ctes)),
-        criar('td', '', t.fretesSemValor < t.ctes ? moeda(t.frete) : '—'));
+        criar('td', '', t.fretesSemValor < t.ctes ? moeda(t.frete) : '—'),
+        criar('td', '', formatarPesoFrete(pesoFrete(t))));
       for (const taxa of [t.tde, t.tda]) {
         const celula = criar('td');
         celula.append(criar('strong', '', taxa.conhecidos ? moeda(taxa.valor) : '—'));
@@ -157,6 +181,7 @@
     tabela.append(body); scroll.append(tabela); detalhe.append(scroll); corpo.append(detalhe);
     const leitura = criar('details', 'frete-graficos-leitura');
     leitura.append(criar('summary', '', 'Como ler os dados'),
+      criar('p', '', 'Frete / faturamento divide o custo integral dos CT-es pelo valor das notas de venda vinculadas na seleção. O percentual exige faturamento positivo e valor de frete em todos os CT-es da base. O gráfico mostra até oito transportadoras com os maiores percentuais.'),
       criar('p', '', 'O faturamento soma as notas de venda da seleção com CT-e. Uma nota conta uma vez no total e uma vez por transportadora vinculada, por isso a soma das linhas pode superar o total.'),
       criar('p', '', `XMLs disponíveis: TDE ${numero(r.tde.conhecidos)}/${numero(r.totalCtes)} · TDA ${numero(r.tda.conhecidos)}/${numero(r.totalCtes)}. Os percentuais da tabela usam os XMLs disponíveis para cada taxa.`),
       criar('p', '', 'Cada CT-e conta uma vez pelo frete integral, mesmo se incluir notas fora dos filtros. TDE e TDA fazem parte do frete. A composição considera CT-es com as duas taxas conhecidas e compatíveis com o valor do frete. O gráfico de transportadoras mostra até oito emissores por métrica.'));
