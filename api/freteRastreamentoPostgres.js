@@ -45,6 +45,13 @@ function criarFreteRastreamentoPostgres({ pool, ambiente, legado }) {
       await cliente.query(`CREATE TABLE IF NOT EXISTS public.frete_rastreamento_agenda (
         ambiente text PRIMARY KEY, ultimo_horario text NOT NULL
       )`);
+      await cliente.query(`CREATE TABLE IF NOT EXISTS public.frete_rastreamento_agenda_log (
+        ambiente text NOT NULL, horario text NOT NULL,
+        periodo_inicio date NOT NULL, periodo_fim date NOT NULL,
+        iniciado_em timestamptz NOT NULL DEFAULT now(), finalizado_em timestamptz,
+        estado text NOT NULL DEFAULT 'ATUALIZANDO', resultado jsonb,
+        PRIMARY KEY (ambiente, horario)
+      )`);
       if (!registros.length) return { importados: 0 };
       const resultado = await cliente.query(`INSERT INTO public.frete_rastreamento (ambiente, chave_hash, registro)
         SELECT $1, chave_hash, registro FROM jsonb_to_recordset($2::jsonb) AS dados(chave_hash text, registro jsonb)
@@ -62,18 +69,42 @@ function criarFreteRastreamentoPostgres({ pool, ambiente, legado }) {
     if (!chaves.length) return new Map();
     const porHash = new Map(chaves.map((chave) => [hashChave(chave), chave]));
     const campos = somenteControle ? `jsonb_build_object('status', registro->'status',
-      'expiradoEm', registro->'expiradoEm', 'ultimaConsultaEm', registro->'ultimaConsultaEm',
+      'expiradoEm', registro->'expiradoEm', 'diaReferenciaExpiracao', registro->'diaReferenciaExpiracao',
+      'ultimaConsultaEm', registro->'ultimaConsultaEm',
       'consultaAte', registro->'consultaAte')` : 'registro';
     const { rows } = await pool.query(`SELECT chave_hash, ${campos} AS registro FROM public.frete_rastreamento
       WHERE ambiente=$1 AND chave_hash=ANY($2::text[])`, [ambiente, [...porHash.keys()]]);
     return new Map(rows.map(({ chave_hash, registro }) => [porHash.get(chave_hash), registro]));
   }
 
-  async function marcarHorario(horario) {
-    const r = await pool.query(`INSERT INTO public.frete_rastreamento_agenda AS agenda (ambiente,ultimo_horario)
-      VALUES ($1,$2) ON CONFLICT (ambiente) DO UPDATE SET ultimo_horario=EXCLUDED.ultimo_horario
-      WHERE agenda.ultimo_horario < EXCLUDED.ultimo_horario`, [ambiente, horario]);
-    return r.rowCount === 1;
+  async function marcarHorario(horario, { inicio, fim }) {
+    return transacao(async (cliente) => {
+      const r = await cliente.query(`INSERT INTO public.frete_rastreamento_agenda AS agenda (ambiente,ultimo_horario)
+        VALUES ($1,$2) ON CONFLICT (ambiente) DO UPDATE SET ultimo_horario=EXCLUDED.ultimo_horario
+        WHERE agenda.ultimo_horario < EXCLUDED.ultimo_horario`, [ambiente, horario]);
+      if (!r.rowCount) return false;
+      // O lote já detém o lock deste ambiente. Uma execução anterior aberta foi interrompida.
+      await cliente.query(`UPDATE public.frete_rastreamento_agenda_log
+        SET estado='INTERROMPIDO', finalizado_em=now()
+        WHERE ambiente=$1 AND finalizado_em IS NULL`, [ambiente]);
+      await cliente.query(`INSERT INTO public.frete_rastreamento_agenda_log (ambiente, horario, periodo_inicio, periodo_fim)
+        VALUES ($1,$2,$3,$4)`, [ambiente, horario, inicio, fim]);
+      return true;
+    });
+  }
+
+  async function finalizarHorario(horario, { estado, total, processadas, consultadas, falhas, bloqueio, resumo }) {
+    await pool.query(`UPDATE public.frete_rastreamento_agenda_log SET estado=$3, finalizado_em=now(), resultado=$4::jsonb
+      WHERE ambiente=$1 AND horario=$2 AND finalizado_em IS NULL`, [ambiente, horario, estado,
+      { total, processadas, consultadas, falhas, bloqueio, resumo }]);
+  }
+
+  async function listarHistoricoAgenda() {
+    const { rows } = await pool.query(`SELECT horario, periodo_inicio::text AS "inicio", periodo_fim::text AS "fim",
+        iniciado_em AS "iniciadoEm", finalizado_em AS "finalizadoEm", estado, resultado
+      FROM public.frete_rastreamento_agenda_log WHERE ambiente=$1
+      ORDER BY horario DESC LIMIT 60`, [ambiente]);
+    return rows;
   }
 
   async function comLote(executar) {
@@ -107,7 +138,8 @@ function criarFreteRastreamentoPostgres({ pool, ambiente, legado }) {
     });
   }
 
-  return { lerRegistro, lerRegistros, alterarRegistro, migrar, marcarHorario, comLote, fechar: () => pool.end() };
+  return { lerRegistro, lerRegistros, alterarRegistro, migrar, marcarHorario, finalizarHorario, listarHistoricoAgenda,
+    comLote, fechar: () => pool.end() };
 }
 
 module.exports = { criarFreteRastreamentoPostgres };

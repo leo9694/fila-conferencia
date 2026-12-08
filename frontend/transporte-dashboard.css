@@ -145,8 +145,20 @@
 .definicao-frete-grade .transporte-table-wrap { overflow-x: auto; max-height: min(68vh, 820px); }
 .definicao-frete-grade .analise-frete-table td.definicao-frete-sugestao { color: #087f6d; font-weight: 600; }
 .definicao-frete-grade tbody[aria-busy="true"] { opacity: .55; }
-.definicao-frete-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.definicao-frete-acoes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .definicao-frete-acoes .analise-frete-download { min-height: 42px; padding-inline: 12px; }
+.definicao-frete-acoes-rastreio { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.definicao-frete-acoes .definicao-frete-agenda-botao { min-height: 25px; width: 25px; padding: 0; justify-content: center; }
+.definicao-frete-agenda-botao[hidden] { display: none; }
+#definicao-frete-agenda-linhas details { border-top: 1px solid #dce9e6; }
+#definicao-frete-agenda-linhas summary { cursor: pointer; padding: 10px 8px; font-size: .85rem; font-weight: 700; }
+#definicao-frete-agenda-linhas summary:focus-visible { outline: 2px solid #087f6d; outline-offset: -2px; }
+.definicao-frete-agenda-resumo { padding: 0 12px 10px 22px; font-size: .82rem; }
+.definicao-frete-agenda-resumo dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
+.definicao-frete-agenda-resumo dd { margin: 0; font-weight: 700; }
+.definicao-frete-agenda-resumo p { margin: 8px 0 0; }
+.definicao-frete-agenda-erro { color: #a72420; }
+#definicao-frete-agenda-status:empty { display: none; }
 .definicao-frete-acoes svg { width: 14px; height: 14px; }
 .definicao-frete-acoes button:disabled { opacity: .58; cursor: default; }
 .definicao-frete-rastreio { display: inline-block; padding: 3px 8px; border-radius: 999px; font-weight: 750; color: #425b69; background: #edf2f4; }

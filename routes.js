@@ -2989,6 +2989,17 @@ router.post('/transporte/definicao-frete/rastreamento', (req, res) => {
   }
 });
 
+router.get('/transporte/definicao-frete/rastreamento/agenda', exigirDiretoria, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (req.query.acesso === '1') return res.json({ permitido: true });
+  try {
+    const { listarHistoricoAgenda } = require('./api/freteRastreamentoRuntime');
+    res.json({ execucoes: await listarHistoricoAgenda() });
+  } catch {
+    res.status(503).json({ erro: 'Não foi possível carregar o histórico do rastreamento automático.' });
+  }
+});
+
 router.get('/transporte/definicao-frete/rastreamento/:id', (req, res) => {
   const { loteRastreamento } = require('./api/freteRastreamentoRuntime');
   const trabalho = loteRastreamento.consultarTrabalho(req.params.id);

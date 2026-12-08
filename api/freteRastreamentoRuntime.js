@@ -23,14 +23,18 @@ const rastreamentoFrete = criarRastreamentoFrete({ store, provedor });
 const loteRastreamento = criarRastreamentoLote({ store, consultar: rastreamentoFrete.consultar,
   listar: (filtros) => listarNotasRastreamento(filtros, executeQuery), habilitado: Boolean(pool && provedor.homologado) });
 
-async function consultarStatusGrade(chaves) {
-  const validas = [...new Set(chaves.filter(chaveValida))];
+async function consultarStatusGrade(notas) {
+  const validas = notas.filter((nota) => chaveValida(nota.CHAVE_RASTREIO));
   if (!validas.length) return new Map();
-  const salvos = await store.lerRegistros(validas);
-  return new Map(validas.map((chave) => [chave, statusGrade(salvos.get(chave))]));
+  const salvos = await store.lerRegistros([...new Set(validas.map((nota) => nota.CHAVE_RASTREIO))]);
+  return new Map(validas.map((nota) => [nota.NUNOTA, statusGrade(salvos.get(nota.CHAVE_RASTREIO), nota.DATA_RASTREIO)]));
 }
 async function consultarRastreamentoNota(nunota, opcoes) {
   return rastreamentoFrete.consultarNota(nunota, executeQuery, opcoes);
 }
+async function listarHistoricoAgenda() {
+  if (!pool) throw new Error('PostgreSQL do rastreamento não configurado.');
+  return store.listarHistoricoAgenda();
+}
 module.exports = { rastreamentoFrete, consultarRastreamentoNota, criarProvedorRuntime, loteRastreamento, consultarStatusGrade,
-  migrarRastreamento: () => store.migrar(), fecharArmazenamento: () => store.fechar?.() };
+  listarHistoricoAgenda, migrarRastreamento: () => store.migrar(), fecharArmazenamento: () => store.fechar?.() };

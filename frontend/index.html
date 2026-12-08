@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/home-dashboard.css?v=20261127-imprimir-no-topo">
   <link rel="stylesheet" href="/vendas-dashboard.css?v=20260803-1">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261208-ultima-consulta">
+  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261208-resumo-agenda">
   <link rel="stylesheet" href="/chat.css?v=20261117-leitura-manual">
   <link rel="stylesheet" href="/chat-theme.css?v=20261002-3">
   <link rel="stylesheet" href="/rastreio-produto.css?v=20261005-5">
@@ -13044,7 +13044,10 @@
         <label>Parceiro<input type="search" name="cliente" maxlength="120" placeholder="Código ou nome"></label>
         <div class="definicao-frete-acoes">
           <button class="analise-frete-submit" type="submit"><i data-lucide="search" aria-hidden="true"></i>Consultar</button>
-          <button class="analise-frete-download" type="button" id="definicao-frete-atualizar-rastreio"><i data-lucide="refresh-cw" aria-hidden="true"></i>Atualizar rastreio</button>
+          <div class="definicao-frete-acoes-rastreio">
+            <button class="analise-frete-download definicao-frete-agenda-botao" type="button" id="definicao-frete-agenda-botao" aria-label="Histórico do rastreamento automático" title="Histórico do rastreamento automático" aria-haspopup="dialog" hidden><i data-lucide="settings" aria-hidden="true"></i></button>
+            <button class="analise-frete-download" type="button" id="definicao-frete-atualizar-rastreio"><i data-lucide="refresh-cw" aria-hidden="true"></i>Atualizar rastreio</button>
+          </div>
         </div>
       </form>
       <div class="analise-frete-summary">
@@ -13069,6 +13072,14 @@
           <button type="button" id="definicao-frete-proxima" disabled>Próxima</button>
         </div>
       </section>
+      <dialog class="analise-frete-ordem-dialogo frete-entrega-dialogo" id="definicao-frete-agenda-dialogo" aria-labelledby="definicao-frete-agenda-titulo">
+        <header>
+          <h2 id="definicao-frete-agenda-titulo">Histórico do rastreamento automático</h2>
+          <form method="dialog"><button class="btn-back" type="submit">Fechar</button></form>
+        </header>
+        <p id="definicao-frete-agenda-status" role="status"></p>
+        <div id="definicao-frete-agenda-linhas" aria-label="Execuções automáticas"></div>
+      </dialog>
       <dialog class="analise-frete-ordem-dialogo analise-frete-detalhes-dialogo definicao-frete-detalhes" id="definicao-frete-dialogo" aria-labelledby="definicao-frete-titulo">
         <header>
           <span class="analise-frete-detalhes-icone" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg></span>
@@ -13964,7 +13975,7 @@
   <script src="asyncRefresh.js?v=20260601-2"></script>
   <script src="vendas-dashboard.js?v=20260820-1"></script>
   <script src="/vendor/leaflet/leaflet.js"></script>
-  <script src="definicao-frete.js?v=20261208-rastreio-nota"></script>
+  <script src="definicao-frete.js?v=20261208-resumo-agenda"></script>
   <script src="transporte-dashboard.js?v=20261116-acesso-frete"></script>
   <script src="consulta-tabela.js?v=20261103-filtro-numerico"></script>
   <script src="email-frete-automacao.js?v=20261117-8"></script>

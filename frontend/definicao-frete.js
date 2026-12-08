@@ -5,6 +5,8 @@
   const linhas = $('linhas');
   const consultar = form.querySelector('button[type="submit"]');
   const atualizarRastreio = $('atualizar-rastreio');
+  const botaoAgenda = $('agenda-botao');
+  const dialogoAgenda = $('agenda-dialogo');
   const dialogo = $('dialogo');
   const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const numero = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
@@ -15,6 +17,9 @@
   let requisicaoHistorico;
   let requisicaoRastreio;
   let notaEmDetalhes;
+  let acessoAgenda;
+  let consultaAcessoAgenda;
+  let consultaAgenda;
   let pagina = 1;
   let temMais = false;
   const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue' };
@@ -23,6 +28,110 @@
     const codigo = Object.hasOwn(textosRastreio, status) ? status : 'NAO_GERADO';
     badge.className = `definicao-frete-rastreio is-${codigo.toLowerCase()}`;
     badge.textContent = textosRastreio[codigo];
+  }
+
+  const urlAgenda = '/api/transporte/definicao-frete/rastreamento/agenda';
+  const dataHoraAgenda = new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Cuiaba'
+  });
+  const contagensAgenda = { entregues: 'Entregues', ignorados: 'Ignorados', expirados: 'Expirados',
+    naoGerados: 'Não gerados', aguardando: 'Aguardando' };
+  const errosAgenda = {
+    HTTP_403: 'Acesso bloqueado pela SSW (HTTP 403)',
+    HTTP_429: 'Limite de consultas da SSW (HTTP 429)',
+    INDISPONIVEL: 'SSW indisponível ou falha de conexão',
+    FORMATO_ALTERADO: 'Resposta da SSW em formato não reconhecido',
+    NAO_CORRELACIONADO: 'O rastreamento retornado não corresponde à nota',
+    LISTAR_NOTAS: 'Falha ao listar as notas no Sankhya',
+    LER_HISTORICO: 'Falha ao ler os rastreamentos salvos',
+    ATUALIZAR_RASTREIO: 'Falha ao registrar a atualização de rastreamento'
+  };
+
+  function criarResumoAgenda(execucao) {
+    const detalhes = document.createElement('details');
+    const cabecalho = document.createElement('summary');
+    const hora = document.createElement('time');
+    hora.dateTime = execucao.iniciadoEm;
+    hora.textContent = dataHoraAgenda.format(new Date(execucao.iniciadoEm));
+    cabecalho.append(hora);
+    const corpo = document.createElement('div');
+    corpo.className = 'definicao-frete-agenda-resumo';
+    const { contagens, erros = {}, erroExecucao } = execucao.resultado?.resumo || {};
+    if (contagens) {
+      const lista = document.createElement('dl');
+      for (const [campo, rotulo] of Object.entries(contagensAgenda)) {
+        const termo = document.createElement('dt');
+        termo.textContent = rotulo;
+        const total = document.createElement('dd');
+        total.textContent = numero.format(contagens[campo]);
+        lista.append(termo, total);
+      }
+      corpo.append(lista);
+    } else {
+      const aviso = document.createElement('p');
+      aviso.textContent = execucao.estado === 'ATUALIZANDO' ? 'Atualização em andamento.' : 'Contagens indisponíveis para esta execução.';
+      corpo.append(aviso);
+    }
+    const motivos = Object.entries(erros).map(([codigo, total]) => `${errosAgenda[codigo] || 'Falha de consulta'} (${numero.format(total)})`);
+    if (erroExecucao) motivos.push(errosAgenda[erroExecucao] || 'Falha na execução');
+    else if (execucao.estado === 'ERRO' && !motivos.length) motivos.push('Falha na execução');
+    if (execucao.estado === 'INTERROMPIDO') motivos.push('Execução interrompida');
+    if (execucao.resultado?.bloqueio && !motivos.length) motivos.push(errosAgenda[execucao.resultado.bloqueio] || 'Consulta bloqueada');
+    if (execucao.resultado?.falhas && !motivos.length) motivos.push('Falhas de consulta sem detalhes registrados');
+    if (motivos.length || contagens) {
+      const errosTexto = document.createElement('p');
+      errosTexto.textContent = motivos.length ? `Erros • ${motivos.join(' · ')}` : 'Sem erros registrados.';
+      if (motivos.length) errosTexto.className = 'definicao-frete-agenda-erro';
+      corpo.append(errosTexto);
+    }
+    detalhes.append(cabecalho, corpo);
+    return detalhes;
+  }
+
+  async function verificarAcessoAgenda() {
+    if (acessoAgenda !== undefined || consultaAcessoAgenda) return;
+    const pedido = new AbortController();
+    consultaAcessoAgenda = pedido;
+    try {
+      const resposta = await fetch(`${urlAgenda}?acesso=1`, { signal: pedido.signal });
+      const autorizado = resposta.ok && (await resposta.json()).permitido === true;
+      if (consultaAcessoAgenda !== pedido) return;
+      if (resposta.ok || resposta.status === 403) acessoAgenda = autorizado;
+      botaoAgenda.hidden = !autorizado;
+    } catch {
+      if (consultaAcessoAgenda === pedido) botaoAgenda.hidden = true;
+    } finally {
+      if (consultaAcessoAgenda === pedido) consultaAcessoAgenda = null;
+    }
+  }
+
+  async function abrirAgenda() {
+    if (!acessoAgenda || consultaAgenda) return;
+    const pedido = new AbortController();
+    consultaAgenda = pedido;
+    const status = $('agenda-status');
+    const corpo = $('agenda-linhas');
+    corpo.replaceChildren();
+    status.textContent = 'Carregando histórico…';
+    if (!dialogoAgenda.open) dialogoAgenda.showModal();
+    try {
+      const resposta = await fetch(urlAgenda, { signal: pedido.signal });
+      if (consultaAgenda !== pedido) return;
+      if (resposta.status === 403) {
+        acessoAgenda = false;
+        botaoAgenda.hidden = true;
+        throw new Error('Acesso restrito à Diretoria.');
+      }
+      if (!resposta.ok) throw new Error('Não foi possível carregar o histórico.');
+      const { execucoes } = await resposta.json();
+      if (consultaAgenda !== pedido) return;
+      for (const execucao of execucoes) corpo.append(criarResumoAgenda(execucao));
+      status.textContent = execucoes.length ? '' : 'Nenhuma execução automática registrada.';
+    } catch (erro) {
+      if (consultaAgenda === pedido) status.textContent = erro.message;
+    } finally {
+      if (consultaAgenda === pedido) consultaAgenda = null;
+    }
   }
 
   function paginacao() {
@@ -372,6 +481,11 @@
   }
 
   atualizarRastreio.addEventListener('click', atualizarRastreamento);
+  botaoAgenda.addEventListener('click', abrirAgenda);
+  dialogoAgenda.addEventListener('close', () => {
+    consultaAgenda?.abort();
+    consultaAgenda = null;
+  });
   $('rastreio-nota').addEventListener('click', () => {
     const nota = notaEmDetalhes;
     if (!nota || !dialogo.open) return;
@@ -410,9 +524,18 @@
     preparar(inicio, fim) {
       if (!form.elements.dataInicial.value) form.elements.dataInicial.value = inicio;
       if (!form.elements.dataFinal.value) form.elements.dataFinal.value = fim;
+      verificarAcessoAgenda();
     },
     limparSessao() {
       notaEmDetalhes = null;
+      consultaAcessoAgenda?.abort();
+      consultaAcessoAgenda = null;
+      acessoAgenda = undefined;
+      botaoAgenda.hidden = true;
+      consultaAgenda?.abort();
+      consultaAgenda = null;
+      if (dialogoAgenda.open) dialogoAgenda.close();
+      $('agenda-linhas').replaceChildren();
       requisicao?.abort();
       requisicaoHistorico?.abort();
       requisicaoRastreio?.abort();

@@ -68,7 +68,8 @@ async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = 
   SELECT N.NUNOTA, N.NUMNOTA, N.ORDEMCARGA, N.CODPARC, N.CLIENTE, CID.NOMECID CIDADE, UF.UF,
     N.VLRNOTA, N.PESO, N.QTDVOL, TO_CHAR(N.DTNEG,'DD/MM/YYYY') DATA_NOTA,
     TO_CHAR(N.DTFATUR,'DD/MM/YYYY') DATA_FATURAMENTO,
-    N.TOTAL_NOTAS, N.CHAVE_RASTREIO, N.STATUSNOTA, N.CODPARCTRANSP, COALESCE(TRN.NOMEPARC, TRN.RAZAOSOCIAL) TRANSPORTADORA_NOTA,
+    N.TOTAL_NOTAS, N.CHAVE_RASTREIO, TO_CHAR(N.DTNEG,'YYYY-MM-DD') DATA_RASTREIO,
+    N.STATUSNOTA, N.CODPARCTRANSP, COALESCE(TRN.NOMEPARC, TRN.RAZAOSOCIAL) TRANSPORTADORA_NOTA,
     COALESCE(TRA.NOMEPARC, TRA.RAZAOSOCIAL) TRANSPORTADORA_CARGA
   FROM NOTAS N LEFT JOIN TSICID CID ON CID.CODCID=N.CODCID
   LEFT JOIN TSIUFS UF ON UF.CODUF=CID.UF
@@ -91,7 +92,7 @@ async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = 
     ${sqlRotasFrete({ porTransportadora: false, porDestinos: true })}
     ORDER BY T.NUCFR`),
     executarConsulta(sqlSimulacoes(notas.map((nota) => Number(nota.NUNOTA)), { porTransportadora: false })),
-    obterStatus(notas.map((nota) => nota.CHAVE_RASTREIO))
+    obterStatus(notas)
   ]);
   const rotasPorNota = new Map();
   for (const rota of rotas) {
@@ -100,9 +101,9 @@ async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = 
     rotasPorNota.get(id).push(rota);
   }
   const colunas = tabelas.map((tabela) => ({ codigo: tabela.NUCFR, nome: tabela.DESCRCALCFRET }));
-  const linhas = notas.map(({ TOTAL_NOTAS, CHAVE_RASTREIO, ...nota }) => ({
+  const linhas = notas.map(({ TOTAL_NOTAS, CHAVE_RASTREIO, DATA_RASTREIO, ...nota }) => ({
     ...nota,
-    rastreamento: rastreamentos.get(CHAVE_RASTREIO) || 'NAO_GERADO',
+    rastreamento: rastreamentos.get(nota.NUNOTA) || 'NAO_GERADO',
     sugestoes: simularTabelas(rotasPorNota.get(Number(nota.NUNOTA)) || [])
       .map(({ codigo, valor, regiao }) => ({ codigo, valor, regiao }))
   }));

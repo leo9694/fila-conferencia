@@ -16,34 +16,49 @@ function dataValida(valor) {
 const instanteValido = (valor) => typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(valor)
   && dataValida(valor.slice(0, 10)) && Number.isFinite(Date.parse(valor));
 const tiposEntrega = new Set(['ENTREGA_CONFIRMADA']);
-const encerrado = (registro) => registro?.status === 'ENTREGUE' || Boolean(registro?.expiradoEm);
 const consultaEmAndamento = (registro, agora) => Date.parse(registro?.consultaAte) > agora.getTime();
 const resultadosPermitidos = new Set(['OK', 'HTTP_403', 'HTTP_429', 'INDISPONIVEL', 'SEM_RASTREIO', 'FORMATO_ALTERADO', 'NAO_CORRELACIONADO']);
 const diaCuiaba = (instante) => instante.toLocaleDateString('sv-SE', { timeZone: 'America/Cuiaba' });
 
-function corteMes(dia) {
+function inicioJanelaRastreio(dia) {
   const [ano, mes, data] = dia.split('-').map(Number);
-  const ultimoDiaAnterior = new Date(Date.UTC(ano, mes - 1, 0)).getUTCDate();
-  return new Date(Date.UTC(ano, mes - 2, Math.min(data, ultimoDiaAnterior))).toISOString().slice(0, 10);
+  const mesAlvo = mes - 3;
+  const ultimoDia = new Date(Date.UTC(ano, mesAlvo + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(ano, mesAlvo, Math.min(data, ultimoDia))).toISOString().slice(0, 10);
 }
 
-function statusGrade(registro) {
+function expirado(registro, dataNota) {
+  if (!instanteValido(registro?.expiradoEm) || !dataValida(dataNota)) return false;
+  // Reavalia as expirações salvas antes da mudança do prazo, na data em que foram registradas.
+  const dia = dataValida(registro.diaReferenciaExpiracao)
+    ? registro.diaReferenciaExpiracao : diaCuiaba(new Date(registro.expiradoEm));
+  return dataNota < inicioJanelaRastreio(dia);
+}
+
+const encerrado = (registro, dataNota) => registro?.status === 'ENTREGUE' || expirado(registro, dataNota);
+
+function statusGrade(registro, dataNota) {
   if (registro?.status === 'ENTREGUE') return 'ENTREGUE';
-  if (registro?.expiradoEm) return 'EXPIRADO';
+  if (expirado(registro, dataNota)) return 'EXPIRADO';
   return registro?.ocorrencias?.length || registro?.ultimaOcorrencia ? 'EM_ANDAMENTO' : 'NAO_GERADO';
 }
 
-function podeConsultar(registro, agora) {
-  return !encerrado(registro) && !consultaEmAndamento(registro, agora) &&
+function podeConsultar(registro, agora, dataNota) {
+  return !encerrado(registro, dataNota) && !consultaEmAndamento(registro, agora) &&
     !(agora.getTime() - Date.parse(registro?.ultimaConsultaEm) < 300_000);
 }
 
 function aplicarResultado(anterior, resultado, consultadoEm, dataNota, diaReferencia = diaCuiaba(new Date(consultadoEm))) {
   const novo = { ...pendente(), ...anterior, ultimaConsultaEm: consultadoEm,
     resultadoUltimaConsulta: resultado.resultado, provedor: resultado.provedor || anterior?.provedor || null };
-  if (resultado.resultado === 'SEM_RASTREIO' && novo.status !== 'ENTREGUE' &&
-      dataValida(dataNota) && dataNota < corteMes(diaReferencia)) {
-    novo.expiradoEm ||= consultadoEm;
+  if (novo.expiradoEm && !expirado(novo, dataNota)) {
+    delete novo.expiradoEm;
+    delete novo.diaReferenciaExpiracao;
+  }
+  if (resultado.resultado === 'SEM_RASTREIO' && novo.status !== 'ENTREGUE' && !novo.expiradoEm &&
+      dataValida(dataNota) && dataNota < inicioJanelaRastreio(diaReferencia)) {
+    novo.expiradoEm = consultadoEm;
+    novo.diaReferenciaExpiracao = diaReferencia;
   }
   if (dataValida(resultado.previsaoEntrega)) novo.previsaoEntrega = resultado.previsaoEntrega;
   if (resultado.resultado === 'OK') {
@@ -73,14 +88,14 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
   async function consultar(chave, dataNota, diaReferencia = diaCuiaba(agora())) {
     if (!chaveValida(chave)) throw new Error('RASTREAMENTO_CHAVE_INVALIDA');
     const salvo = await store.lerRegistro(chave);
-    if (encerrado(salvo)) return salvo;
+    if (encerrado(salvo, dataNota)) return salvo;
     if (!provedor?.homologado) return { ...pendente(), ...salvo, disponibilidade: 'DESATIVADO' };
 
     const consultaId = randomUUID();
-    if (!podeConsultar(salvo, agora())) return salvo;
+    if (!podeConsultar(salvo, agora(), dataNota)) return salvo;
     const reserva = await store.alterarRegistro(chave, (atual) => {
       const instante = agora();
-      if (!podeConsultar(atual, instante)) return undefined;
+      if (!podeConsultar(atual, instante, dataNota)) return undefined;
       // O provedor tem até duas requisições de 15s. A reserva expira se um processo morrer.
       return { ...pendente(), ...atual, consultaId, consultaAte: new Date(instante.getTime() + 90_000).toISOString() };
     });
@@ -109,15 +124,16 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
       FROM TGFCAB C LEFT JOIN TGFNFE N ON N.NUNOTA=C.NUNOTA
       WHERE C.NUNOTA=${nunota} AND C.TIPMOV='V' AND C.CODTIPOPER IN (10,35)`);
     if (!rows.length) throw Object.assign(new Error('Nota não encontrada.'), { statusCode: 404 });
-    const chave = rows[0].CHAVENFE;
+    const { CHAVENFE: chave, DATA_RASTREIO: dataNota } = rows[0];
     if (!chaveValida(chave)) return { ...pendente(), statusRastreio: 'NAO_GERADO', disponibilidade: 'SEM_CHAVE' };
-    const r = (somenteSalvo ? await store.lerRegistro(chave) : await consultar(chave, rows[0].DATA_RASTREIO)) || pendente();
+    const r = (somenteSalvo ? await store.lerRegistro(chave) : await consultar(chave, dataNota)) || pendente();
+    const statusRastreio = statusGrade(r, dataNota);
     return { status: r.status, confirmadoEm: r.confirmadoEm, ultimaConsultaEm: r.ultimaConsultaEm,
-      statusRastreio: statusGrade(r),
+      statusRastreio,
       resultadoUltimaConsulta: r.resultadoUltimaConsulta, previsaoEntrega: r.previsaoEntrega,
       ultimaOcorrencia: r.ultimaOcorrencia || null,
-      ocorrencias: r.ocorrencias || (encerrado(r) ? [] : null),
-      disponibilidade: r.status === 'ENTREGUE' ? 'CONFIRMADO' : r.expiradoEm ? 'EXPIRADO'
+      ocorrencias: r.ocorrencias || (encerrado(r, dataNota) ? [] : null),
+      disponibilidade: r.status === 'ENTREGUE' ? 'CONFIRMADO' : statusRastreio === 'EXPIRADO' ? 'EXPIRADO'
         : !provedor?.homologado ? 'DESATIVADO' : consultaEmAndamento(r, agora()) ? 'CONSULTANDO'
           : r.resultadoUltimaConsulta === 'SEM_RASTREIO' ? 'SEM_RASTREIO' : 'ATIVO' };
   }
@@ -125,4 +141,5 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
     provedor: provedor?.id || null, modo: 'AO_ABRIR_NOTA', consultaEmLote: false }) };
 }
 
-module.exports = { chaveValida, instanteValido, aplicarResultado, criarRastreamentoFrete, statusGrade, podeConsultar, diaCuiaba };
+module.exports = { chaveValida, instanteValido, aplicarResultado, criarRastreamentoFrete, statusGrade,
+  podeConsultar, diaCuiaba, inicioJanelaRastreio };
