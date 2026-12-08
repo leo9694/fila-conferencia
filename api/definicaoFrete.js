@@ -37,12 +37,30 @@ function sqlNotas(filtros) {
       ${filtros.empresa ? `AND CAB.CODEMP=${filtros.empresa}` : ''}`;
 }
 
-async function consultarDefinicaoFrete(filtros, executarConsulta) {
+const chaveNota = `(SELECT MAX(NFE.CHAVENFE) FROM TGFNFE NFE WHERE NFE.NUNOTA=CAB.NUNOTA)`;
+
+async function listarNotasRastreamento(filtros, executarConsulta) {
+  const notas = [];
+  for (let ultimoId = 0; ;) {
+    const lote = await executarConsulta(`SELECT CAB.NUNOTA, ${chaveNota} CHAVE_RASTREIO,
+      TO_CHAR(CAB.DTNEG,'YYYY-MM-DD') DATA_RASTREIO
+      ${sqlNotas(filtros)} AND CAB.NUNOTA>${ultimoId}
+      ORDER BY CAB.NUNOTA FETCH NEXT 500 ROWS ONLY`);
+    notas.push(...lote);
+    if (lote.length < 500) return notas;
+    const proximoId = Number(lote.at(-1).NUNOTA);
+    if (!Number.isSafeInteger(proximoId) || proximoId <= ultimoId) throw new Error('Nota inválida no lote de rastreamento.');
+    ultimoId = proximoId;
+  }
+}
+
+async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = async () => new Map()) {
   const { pagina } = filtros;
   const registros = await executarConsulta(`WITH NOTAS AS (
     SELECT CAB.NUNOTA, CAB.NUMNOTA, CAB.CODEMP, CAB.ORDEMCARGA, CAB.CODPARC, CAB.DTNEG, CAB.DTFATUR,
       CAB.VLRNOTA, CAB.PESOBRUTO PESO, CAB.QTDVOL, CAB.STATUSNOTA, CAB.CODPARCTRANSP,
-      COALESCE(PAR.NOMEPARC, PAR.RAZAOSOCIAL) CLIENTE, PAR.CODCID, COUNT(*) OVER () TOTAL_NOTAS
+      COALESCE(PAR.NOMEPARC, PAR.RAZAOSOCIAL) CLIENTE, PAR.CODCID, COUNT(*) OVER () TOTAL_NOTAS,
+      ${chaveNota} CHAVE_RASTREIO
     ${sqlNotas(filtros)}
     ORDER BY CAB.DTNEG DESC, CAB.NUNOTA DESC
     OFFSET ${(pagina - 1) * tamanhoPagina} ROWS FETCH NEXT ${tamanhoPagina + 1} ROWS ONLY
@@ -50,7 +68,7 @@ async function consultarDefinicaoFrete(filtros, executarConsulta) {
   SELECT N.NUNOTA, N.NUMNOTA, N.ORDEMCARGA, N.CODPARC, N.CLIENTE, CID.NOMECID CIDADE, UF.UF,
     N.VLRNOTA, N.PESO, N.QTDVOL, TO_CHAR(N.DTNEG,'DD/MM/YYYY') DATA_NOTA,
     TO_CHAR(N.DTFATUR,'DD/MM/YYYY') DATA_FATURAMENTO,
-    N.TOTAL_NOTAS, N.STATUSNOTA, N.CODPARCTRANSP, COALESCE(TRN.NOMEPARC, TRN.RAZAOSOCIAL) TRANSPORTADORA_NOTA,
+    N.TOTAL_NOTAS, N.CHAVE_RASTREIO, N.STATUSNOTA, N.CODPARCTRANSP, COALESCE(TRN.NOMEPARC, TRN.RAZAOSOCIAL) TRANSPORTADORA_NOTA,
     COALESCE(TRA.NOMEPARC, TRA.RAZAOSOCIAL) TRANSPORTADORA_CARGA
   FROM NOTAS N LEFT JOIN TSICID CID ON CID.CODCID=N.CODCID
   LEFT JOIN TSIUFS UF ON UF.CODUF=CID.UF
@@ -65,14 +83,15 @@ async function consultarDefinicaoFrete(filtros, executarConsulta) {
   }
   const total = Number(notas[0].TOTAL_NOTAS);
 
-  const [tabelas, rotas] = await Promise.all([
+  const [tabelas, rotas, rastreamentos] = await Promise.all([
     executarConsulta(`WITH DESTINOS AS (
       SELECT DISTINCT CAB.CODEMP, CAB.CODPARC ${sqlNotas(filtros)}
     )
     SELECT DISTINCT T.NUCFR, T.DESCRCALCFRET
     ${sqlRotasFrete({ porTransportadora: false, porDestinos: true })}
     ORDER BY T.NUCFR`),
-    executarConsulta(sqlSimulacoes(notas.map((nota) => Number(nota.NUNOTA)), { porTransportadora: false }))
+    executarConsulta(sqlSimulacoes(notas.map((nota) => Number(nota.NUNOTA)), { porTransportadora: false })),
+    obterStatus(notas.map((nota) => nota.CHAVE_RASTREIO))
   ]);
   const rotasPorNota = new Map();
   for (const rota of rotas) {
@@ -81,8 +100,9 @@ async function consultarDefinicaoFrete(filtros, executarConsulta) {
     rotasPorNota.get(id).push(rota);
   }
   const colunas = tabelas.map((tabela) => ({ codigo: tabela.NUCFR, nome: tabela.DESCRCALCFRET }));
-  const linhas = notas.map(({ TOTAL_NOTAS, ...nota }) => ({
+  const linhas = notas.map(({ TOTAL_NOTAS, CHAVE_RASTREIO, ...nota }) => ({
     ...nota,
+    rastreamento: rastreamentos.get(CHAVE_RASTREIO) || 'NAO_GERADO',
     sugestoes: simularTabelas(rotasPorNota.get(Number(nota.NUNOTA)) || [])
       .map(({ codigo, valor, regiao }) => ({ codigo, valor, regiao }))
   }));
@@ -186,4 +206,5 @@ async function consultarHistoricoDefinicaoFrete(nunota, executarConsulta) {
   });
 }
 
-module.exports = { filtrosDefinicaoFrete, consultarDefinicaoFrete, consultarHistoricoDefinicaoFrete, alterarTransportadoraDefinicaoFrete };
+module.exports = { filtrosDefinicaoFrete, consultarDefinicaoFrete, consultarHistoricoDefinicaoFrete,
+  alterarTransportadoraDefinicaoFrete, listarNotasRastreamento };

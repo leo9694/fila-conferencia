@@ -145,6 +145,15 @@
 .definicao-frete-grade .transporte-table-wrap { overflow-x: auto; max-height: min(68vh, 820px); }
 .definicao-frete-grade .analise-frete-table td.definicao-frete-sugestao { color: #087f6d; font-weight: 600; }
 .definicao-frete-grade tbody[aria-busy="true"] { opacity: .55; }
+.definicao-frete-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.definicao-frete-acoes .analise-frete-download { min-height: 42px; padding-inline: 12px; }
+.definicao-frete-acoes svg { width: 14px; height: 14px; }
+.definicao-frete-acoes button:disabled { opacity: .58; cursor: default; }
+.definicao-frete-rastreio { display: inline-block; padding: 3px 8px; border-radius: 999px; font-weight: 750; color: #425b69; background: #edf2f4; }
+.definicao-frete-rastreio.is-entregue { color: #075e46; background: #d8efe3; }
+.definicao-frete-rastreio.is-em_andamento { color: #195981; background: #e1f1fa; }
+.definicao-frete-rastreio.is-expirado { color: #83520b; background: #fff0cf; }
+@media (max-width: 760px) { .definicao-frete-acoes { grid-column: 1 / -1; } }
 .definicao-frete-nota-identificacao { display: grid; grid-template-columns: minmax(0, 1fr) 14px 14px; align-items: center; gap: 6px; }
 .definicao-frete-ordem { display: flex; grid-column: 2; grid-row: 1; color: #087f6d; }
 .definicao-frete-confirmacao { display: flex; grid-column: 3; grid-row: 1; color: #93600e; }

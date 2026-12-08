@@ -1,6 +1,11 @@
 const { chaveValida, instanteValido } = require('./freteRastreamento');
 const origem = 'https://ssw.inf.br';
 const normalizar = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const semRastreio = (html) => {
+  const mensagem = normalizar(texto(String(html))
+    .replace(/&([aeiou])(?:acute|circ|grave|tilde|uml);/gi, '$1').replace(/&ccedil;/gi, 'c'));
+  return /\b(?:NENHUM(?:A)? (?:RASTREAMENTO|OCORRENCIA|INFORMACAO DE RASTREAMENTO) (?:FOI )?(?:ENCONTRAD[OA]|DISPONIVEL)|NAO (?:HA|EXISTEM) (?:MAIS )?(?:DADOS|INFORMACOES|OCORRENCIAS) (?:DISPONIVEIS )?(?:DE|DO|PARA O) RASTREAMENTO|NAO FORAM ENCONTRAD[OA]S (?:DADOS|INFORMACOES|OCORRENCIAS) (?:DE|DO|PARA O) RASTREAMENTO)\b/.test(mensagem);
+};
 function texto(html) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"')
@@ -89,7 +94,7 @@ function extrairOcorrencias(html, converterData = () => null) {
   }
   const previsao = texto(html).match(/Previs[aã]o de entrega\s*:\s*(\d{2})\/(\d{2})\/(\d{4}|\d{2})(?!\d)/i);
   const previsaoEntrega = previsao ? `${previsao[3].length === 2 ? `20${previsao[3]}` : previsao[3]}-${previsao[2]}-${previsao[1]}` : null;
-  if (!ocorrencias.length) return { resultado: /nenhum|nao encontrado|não encontrado/i.test(texto(html)) ? 'SEM_RASTREIO' : 'FORMATO_ALTERADO' };
+  if (!ocorrencias.length) return { resultado: semRastreio(html) ? 'SEM_RASTREIO' : 'FORMATO_ALTERADO' };
   return { resultado: 'OK', ocorrencias, previsaoEntrega };
 }
 
@@ -104,13 +109,13 @@ function criarProvedorSsw({ homologado = false, transporte, campoChave, converte
         body: new URLSearchParams({ urlori: '', [campoChave]: chave }).toString(),
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 15000, maxRedirects: 0,
         maxContentLength: 2_000_000, validateStatus: () => true });
-      if (post.status === 403) return { resultado: 'HTTP_403' };
+      if ([403, 429].includes(post.status)) return { resultado: `HTTP_${post.status}` };
       if (post.status !== 200) return { resultado: 'INDISPONIVEL' };
       const link = extrairDetalhe(post.data);
-      if (!link) return { resultado: /nenhum|não encontrado|nao encontrado/i.test(texto(String(post.data))) ? 'SEM_RASTREIO' : 'FORMATO_ALTERADO' };
+      if (!link) return { resultado: semRastreio(post.data) ? 'SEM_RASTREIO' : 'FORMATO_ALTERADO' };
       const detalhe = await transporte({ method: 'GET', url: link, timeout: 15000, maxRedirects: 0,
         maxContentLength: 2_000_000, validateStatus: () => true });
-      if (detalhe.status === 403) return { resultado: 'HTTP_403' };
+      if ([403, 429].includes(detalhe.status)) return { resultado: `HTTP_${detalhe.status}` };
       if (detalhe.status !== 200) return { resultado: 'INDISPONIVEL' };
       if (typeof detalhe.data !== 'string') return { resultado: 'FORMATO_ALTERADO' };
       const numeroFiscal = texto(detalhe.data).match(/\bN\s*Fiscal\s*:\s*(\d+)/i)?.[1];

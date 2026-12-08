@@ -33,6 +33,9 @@ test('reconhece entrega inequívoca e mantém previsão separada', () => {
 test('HTML alterado e ausência de rastreio retornam diagnóstico sem entrega', () => {
   assert.equal(extrairOcorrencias('<div>layout novo</div>').resultado, 'FORMATO_ALTERADO');
   assert.equal(extrairOcorrencias('<div>Nenhum rastreamento encontrado</div>').resultado, 'SEM_RASTREIO');
+  assert.equal(extrairOcorrencias('<div>N&atilde;o h&aacute; mais informa&ccedil;&otilde;es de rastreamento.</div>').resultado, 'SEM_RASTREIO');
+  assert.equal(extrairOcorrencias('<div>Usuário não encontrado</div>').resultado, 'FORMATO_ALTERADO');
+  assert.equal(extrairOcorrencias('<div>Nenhum servidor disponível</div>').resultado, 'FORMATO_ALTERADO');
 });
 
 test('sem homologação não executa transporte nem tenta contornar bloqueio', async () => {

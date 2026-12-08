@@ -346,7 +346,13 @@
       const aviso = document.createElement('p'); aviso.textContent = 'Carregando histórico da entrega…';
       corpoEntrega.appendChild(aviso); return;
     }
-    if (r.disponibilidade === 'DESATIVADO' || (r.resultadoUltimaConsulta && r.resultadoUltimaConsulta !== 'OK')) {
+    if (['SEM_RASTREIO', 'EXPIRADO'].includes(r.disponibilidade)) {
+      const aviso = document.createElement('p');
+      aviso.className = 'frete-entrega-aviso';
+      aviso.textContent = r.disponibilidade === 'EXPIRADO' ? 'O rastreamento desta nota expirou na SSW.'
+        : 'A SSW ainda não tem rastreamento disponível para esta nota.';
+      corpoEntrega.appendChild(aviso);
+    } else if (r.disponibilidade === 'DESATIVADO' || (r.resultadoUltimaConsulta && r.resultadoUltimaConsulta !== 'OK')) {
       const aviso = document.createElement('p');
       aviso.className = 'frete-entrega-aviso';
       aviso.textContent = r.disponibilidade === 'DESATIVADO' ? 'Consulta de rastreamento indisponível neste ambiente.'
@@ -358,7 +364,8 @@
       vazio.className = 'frete-entrega-vazio';
       vazio.textContent = r.disponibilidade === 'SEM_CHAVE' ? 'Nota sem chave de NF-e válida.'
         : 'Nenhuma atualização de rastreamento disponível para esta nota.';
-      corpoEntrega.appendChild(vazio); return;
+      if (!['SEM_RASTREIO', 'EXPIRADO'].includes(r.disponibilidade)) corpoEntrega.appendChild(vazio);
+      return;
     }
     const lista = document.createElement('ol');
     lista.className = 'frete-entrega-historico';
@@ -401,7 +408,7 @@
       dialogoEntrega.addEventListener('close', () => consultaHistorico?.abort());
     }
     const dados = dadosIniciais || {};
-    const buscar = !Array.isArray(dados.ocorrencias);
+    const buscar = !Array.isArray(dados.ocorrencias) && !['CONFIRMADO', 'SEM_RASTREIO', 'EXPIRADO'].includes(dados.disponibilidade);
     renderHistoricoEntrega(nota, dados, buscar);
     if (!dialogoEntrega.open) dialogoEntrega.showModal();
     if (!buscar) return;

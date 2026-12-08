@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const { pendente } = require('./freteRastreamentoStore');
 
 function chaveValida(chave) {
@@ -15,10 +16,35 @@ function dataValida(valor) {
 const instanteValido = (valor) => typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(valor)
   && dataValida(valor.slice(0, 10)) && Number.isFinite(Date.parse(valor));
 const tiposEntrega = new Set(['ENTREGA_CONFIRMADA']);
+const encerrado = (registro) => registro?.status === 'ENTREGUE' || Boolean(registro?.expiradoEm);
+const consultaEmAndamento = (registro, agora) => Date.parse(registro?.consultaAte) > agora.getTime();
+const resultadosPermitidos = new Set(['OK', 'HTTP_403', 'HTTP_429', 'INDISPONIVEL', 'SEM_RASTREIO', 'FORMATO_ALTERADO', 'NAO_CORRELACIONADO']);
+const diaCuiaba = (instante) => instante.toLocaleDateString('sv-SE', { timeZone: 'America/Cuiaba' });
 
-function aplicarResultado(anterior, resultado, consultadoEm) {
+function corteMes(dia) {
+  const [ano, mes, data] = dia.split('-').map(Number);
+  const ultimoDiaAnterior = new Date(Date.UTC(ano, mes - 1, 0)).getUTCDate();
+  return new Date(Date.UTC(ano, mes - 2, Math.min(data, ultimoDiaAnterior))).toISOString().slice(0, 10);
+}
+
+function statusGrade(registro) {
+  if (registro?.status === 'ENTREGUE') return 'ENTREGUE';
+  if (registro?.expiradoEm) return 'EXPIRADO';
+  return registro?.ocorrencias?.length || registro?.ultimaOcorrencia ? 'EM_ANDAMENTO' : 'NAO_GERADO';
+}
+
+function podeConsultar(registro, agora) {
+  return !encerrado(registro) && !consultaEmAndamento(registro, agora) &&
+    !(agora.getTime() - Date.parse(registro?.ultimaConsultaEm) < 300_000);
+}
+
+function aplicarResultado(anterior, resultado, consultadoEm, dataNota) {
   const novo = { ...pendente(), ...anterior, ultimaConsultaEm: consultadoEm,
     resultadoUltimaConsulta: resultado.resultado, provedor: resultado.provedor || anterior?.provedor || null };
+  if (resultado.resultado === 'SEM_RASTREIO' && novo.status !== 'ENTREGUE' &&
+      dataValida(dataNota) && dataNota < corteMes(diaCuiaba(new Date(consultadoEm)))) {
+    novo.expiradoEm ||= consultadoEm;
+  }
   if (dataValida(resultado.previsaoEntrega)) novo.previsaoEntrega = resultado.previsaoEntrega;
   if (resultado.resultado === 'OK') {
     const ocorrenciasValidas = (resultado.ocorrencias || []).filter(o => instanteValido(o.dataHora)
@@ -44,66 +70,58 @@ function aplicarResultado(anterior, resultado, consultadoEm) {
 }
 
 function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
-  const consultando = new Set();
-  async function consultar(chave, { historico = false } = {}) {
+  async function consultar(chave, dataNota) {
     if (!chaveValida(chave)) throw new Error('RASTREAMENTO_CHAVE_INVALIDA');
-    // A desativação também vale para chamadas manuais e não faz requisição externa.
-    const salvo = (await store.ler()).fretes[chave];
-    const faltaHistorico = (r) => historico && !Array.isArray(r?.ocorrencias);
-    if (salvo?.status === 'ENTREGUE' && !faltaHistorico(salvo)) return salvo;
+    const salvo = await store.lerRegistro(chave);
+    if (encerrado(salvo)) return salvo;
     if (!provedor?.homologado) return { ...pendente(), ...salvo, disponibilidade: 'DESATIVADO' };
-    if (consultando.has(chave)) return { resultado: 'OCUPADO' };
-    consultando.add(chave);
-    let adquirido = false;
+
+    const consultaId = randomUUID();
+    if (!podeConsultar(salvo, agora())) return salvo;
+    const reserva = await store.alterarRegistro(chave, (atual) => {
+      const instante = agora();
+      if (!podeConsultar(atual, instante)) return undefined;
+      // O provedor tem até duas requisições de 15s. A reserva expira se um processo morrer.
+      return { ...pendente(), ...atual, consultaId, consultaAte: new Date(instante.getTime() + 90_000).toISOString() };
+    });
+    if (!reserva) return store.lerRegistro(chave);
+
+    const finalizar = (atual, resultado) => {
+      if (atual?.consultaId !== consultaId) return undefined;
+      const { consultaId: id, consultaAte, consultando, ...registro } = atual;
+      return resultado ? aplicarResultado(registro, { ...resultado, provedor: provedor.id }, agora().toISOString(), dataNota) : registro;
+    };
     try {
-      const liberar = await store.transacao((estado) => {
-        const atual = estado.fretes[chave];
-        if ((atual?.status === 'ENTREGUE' && !faltaHistorico(atual)) || atual?.consultando ||
-            (!(faltaHistorico(atual) && !atual?.historicoConsultadoEm) && atual?.ultimaConsultaEm &&
-              agora().getTime() - Date.parse(atual.ultimaConsultaEm) < 300_000)) return false;
-        estado.fretes[chave] = { ...pendente(), ...atual, consultando: true,
-          ...(historico && { historicoConsultadoEm: agora().toISOString() }) };
-        return true;
-      });
-      if (!liberar) return { resultado: 'IGNORADO' };
-      adquirido = true;
       let resultado;
       try { resultado = await provedor.consultar(chave); }
       catch { resultado = { resultado: 'INDISPONIVEL' }; }
-      const permitidos = new Set(['OK', 'HTTP_403', 'INDISPONIVEL', 'SEM_RASTREIO', 'FORMATO_ALTERADO', 'NAO_CORRELACIONADO']);
-      if (!permitidos.has(resultado?.resultado)) resultado = { resultado: 'FORMATO_ALTERADO' };
-      return await store.transacao((estado) => {
-        const atual = estado.fretes[chave];
-        const novo = aplicarResultado(atual, { ...resultado, provedor: provedor.id }, agora().toISOString());
-        delete novo.consultando;
-        estado.fretes[chave] = novo;
-        return novo;
-      });
-    } finally {
-      if (adquirido) await store.transacao((estado) => {
-        if (estado.fretes[chave]) delete estado.fretes[chave].consultando;
-      });
-      consultando.delete(chave);
+      if (!resultadosPermitidos.has(resultado?.resultado)) resultado = { resultado: 'FORMATO_ALTERADO' };
+      return await store.alterarRegistro(chave, (atual) => finalizar(atual, resultado)) || store.lerRegistro(chave);
+    } catch (erro) {
+      await store.alterarRegistro(chave, (atual) => finalizar(atual)).catch(() => {});
+      throw erro;
     }
   }
-  async function consultarNota(id, executeQuery, opcoes = {}) {
+  async function consultarNota(id, executeQuery) {
     const nunota = Number(id);
     if (!Number.isSafeInteger(nunota) || nunota <= 0) throw Object.assign(new Error('Nota inválida.'), { statusCode: 400 });
-    const rows = await executeQuery(`SELECT N.CHAVENFE FROM TGFCAB C LEFT JOIN TGFNFE N ON N.NUNOTA=C.NUNOTA
+    const rows = await executeQuery(`SELECT N.CHAVENFE,TO_CHAR(C.DTNEG,'YYYY-MM-DD') DATA_RASTREIO
+      FROM TGFCAB C LEFT JOIN TGFNFE N ON N.NUNOTA=C.NUNOTA
       WHERE C.NUNOTA=${nunota} AND C.TIPMOV='V' AND C.CODTIPOPER IN (10,35)`);
     if (!rows.length) throw Object.assign(new Error('Nota não encontrada.'), { statusCode: 404 });
     const chave = rows[0].CHAVENFE;
     if (!chaveValida(chave)) return { ...pendente(), disponibilidade: 'SEM_CHAVE' };
-    await consultar(chave, opcoes);
-    const r = (await store.ler()).fretes[chave] || pendente();
+    const r = await consultar(chave, rows[0].DATA_RASTREIO) || pendente();
     return { status: r.status, confirmadoEm: r.confirmadoEm, ultimaConsultaEm: r.ultimaConsultaEm,
       resultadoUltimaConsulta: r.resultadoUltimaConsulta, previsaoEntrega: r.previsaoEntrega,
       ultimaOcorrencia: r.ultimaOcorrencia || null,
-      ocorrencias: r.ocorrencias || null,
-      disponibilidade: r.status === 'ENTREGUE' ? 'CONFIRMADO' : !provedor?.homologado ? 'DESATIVADO' : r.consultando ? 'CONSULTANDO' : 'ATIVO' };
+      ocorrencias: r.ocorrencias || (encerrado(r) ? [] : null),
+      disponibilidade: r.status === 'ENTREGUE' ? 'CONFIRMADO' : r.expiradoEm ? 'EXPIRADO'
+        : !provedor?.homologado ? 'DESATIVADO' : consultaEmAndamento(r, agora()) ? 'CONSULTANDO'
+          : r.resultadoUltimaConsulta === 'SEM_RASTREIO' ? 'SEM_RASTREIO' : 'ATIVO' };
   }
   return { consultar, consultarNota, situacao: () => ({ habilitado: Boolean(provedor?.homologado),
     provedor: provedor?.id || null, modo: 'AO_ABRIR_NOTA', consultaEmLote: false }) };
 }
 
-module.exports = { chaveValida, instanteValido, aplicarResultado, criarRastreamentoFrete };
+module.exports = { chaveValida, instanteValido, aplicarResultado, criarRastreamentoFrete, statusGrade, podeConsultar, diaCuiaba };

@@ -2931,7 +2931,8 @@ async function responderAnaliseFrete(req, res) {
 router.get('/transporte/analise-frete', responderAnaliseFrete);
 router.get('/transporte/status-frete/integracao', (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
-  res.json(require('./api/freteRastreamentoRuntime').rastreamentoFrete.situacao());
+  const { rastreamentoFrete, loteRastreamento } = require('./api/freteRastreamentoRuntime');
+  res.json({ ...rastreamentoFrete.situacao(), consultaEmLote: loteRastreamento.habilitado });
 });
 router.post('/transporte/analise-frete/notas/:nunota/rastreamento', async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -2944,7 +2945,7 @@ router.post('/transporte/analise-frete/notas/:nunota/rastreamento', async (req, 
 router.post('/transporte/analise-frete/notas/:nunota/rastreamento/detalhes', async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
-    res.json(await require('./api/freteRastreamentoRuntime').consultarRastreamentoNota(req.params.nunota, { historico: true }));
+    res.json(await require('./api/freteRastreamentoRuntime').consultarRastreamentoNota(req.params.nunota));
   } catch (erro) {
     res.status(erro.statusCode || 503).json({ erro: erro.statusCode ? erro.message : 'Não foi possível carregar o histórico da entrega.' });
   }
@@ -2961,11 +2962,31 @@ router.get('/transporte/definicao-frete', async (req, res) => {
     return res.status(400).json({ erro: err.message });
   }
   try {
-    res.json(await consultarDefinicaoFrete(filtros, executeQuery));
+    const { consultarStatusGrade } = require('./api/freteRastreamentoRuntime');
+    res.json(await consultarDefinicaoFrete(filtros, executeQuery, consultarStatusGrade));
   } catch (err) {
     console.error('Erro na definição de frete:', err.message);
     res.status(502).json({ erro: 'Não foi possível consultar a definição de frete.' });
   }
+});
+
+router.post('/transporte/definicao-frete/rastreamento', (req, res) => {
+  const { loteRastreamento } = require('./api/freteRastreamentoRuntime');
+  try {
+    const filtros = filtrosDefinicaoFrete(req.body || {});
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(202).json(loteRastreamento.iniciar(filtros));
+  } catch (erro) {
+    res.status(erro.statusCode || 400).json({ erro: erro.message });
+  }
+});
+
+router.get('/transporte/definicao-frete/rastreamento/:id', (req, res) => {
+  const { loteRastreamento } = require('./api/freteRastreamentoRuntime');
+  const trabalho = loteRastreamento.consultarTrabalho(req.params.id);
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!trabalho) return res.status(404).json({ erro: 'Atualização de rastreamento não encontrada.' });
+  res.json(trabalho);
 });
 
 router.get('/transporte/definicao-frete/:nunota/historico', async (req, res) => {

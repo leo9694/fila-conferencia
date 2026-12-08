@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/home-dashboard.css?v=20261127-imprimir-no-topo">
   <link rel="stylesheet" href="/vendas-dashboard.css?v=20260803-1">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261208-colunas-cte">
+  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261208-rastreio-grade">
   <link rel="stylesheet" href="/chat.css?v=20261117-leitura-manual">
   <link rel="stylesheet" href="/chat-theme.css?v=20261002-3">
   <link rel="stylesheet" href="/rastreio-produto.css?v=20261005-5">
@@ -13042,14 +13042,20 @@
           <option value="8">8 - NORTE SUL SEMENTES MS</option>
         </select></label>
         <label>Parceiro<input type="search" name="cliente" maxlength="120" placeholder="Código ou nome"></label>
-        <button class="analise-frete-submit" type="submit"><i data-lucide="search" aria-hidden="true"></i>Consultar</button>
+        <div class="definicao-frete-acoes">
+          <button class="analise-frete-submit" type="submit"><i data-lucide="search" aria-hidden="true"></i>Consultar</button>
+          <button class="analise-frete-download" type="button" id="definicao-frete-atualizar-rastreio"><i data-lucide="refresh-cw" aria-hidden="true"></i>Atualizar rastreio</button>
+        </div>
       </form>
-      <div class="analise-frete-summary"><p id="definicao-frete-status" role="status">Informe os filtros e clique em Consultar.</p></div>
+      <div class="analise-frete-summary">
+        <p id="definicao-frete-status" role="status">Informe os filtros e clique em Consultar.</p>
+        <p id="definicao-frete-rastreio-status" role="status" hidden></p>
+      </div>
       <section class="analise-frete-results definicao-frete-grade" aria-label="Resultados da definição de frete">
         <div class="transporte-table-wrap" tabindex="0" role="region" aria-label="Grade de sugestões de frete">
           <table class="transporte-table analise-frete-table">
             <thead><tr id="definicao-frete-colunas">
-              <th scope="col">Nota</th><th scope="col">Cliente</th><th scope="col">Data de faturamento</th><th scope="col">Destino</th>
+              <th scope="col">Nota</th><th scope="col">Status de rastreio</th><th scope="col">Cliente</th><th scope="col">Data de faturamento</th><th scope="col">Destino</th>
               <th scope="col" class="analise-frete-numero">Valor da venda</th>
               <th scope="col" class="analise-frete-numero">Peso (kg)</th>
               <th scope="col" class="analise-frete-numero">Volume</th>
@@ -13955,12 +13961,12 @@
   <script src="asyncRefresh.js?v=20260601-2"></script>
   <script src="vendas-dashboard.js?v=20260820-1"></script>
   <script src="/vendor/leaflet/leaflet.js"></script>
-  <script src="definicao-frete.js?v=20261127-tda"></script>
+  <script src="definicao-frete.js?v=20261208-rastreio-grade"></script>
   <script src="transporte-dashboard.js?v=20261116-acesso-frete"></script>
   <script src="consulta-tabela.js?v=20261103-filtro-numerico"></script>
   <script src="email-frete-automacao.js?v=20261117-8"></script>
   <script src="analise-frete-graficos.js?v=20261203-pizzas-frete"></script>
-  <script src="analise-frete.js?v=20261208-colunas-cte"></script>
+  <script src="analise-frete.js?v=20261208-rastreio-banco"></script>
   <script src="chat-core.js?v=20261022-navegacao-1"></script>
   <script src="whatsapp-call-core.js?v=20260909-1"></script>
   <script src="whatsapp-call.js?v=20261008-rollback-1"></script>

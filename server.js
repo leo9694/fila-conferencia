@@ -6,7 +6,7 @@ const chatRouter = require('./api/chatRouter');
 const { criarChatContingencyStore } = require('./api/chatContingencyStore');
 const { autenticarContingenciaRemota } = require('./api/chatContingencyRemote');
 const { automacaoEmailFrete } = routes;
-const { migrarRastreamento } = require('./api/freteRastreamentoRuntime');
+const { migrarRastreamento, loteRastreamento } = require('./api/freteRastreamentoRuntime');
 const {
   cookieContingencia,
   cookieLogout,
@@ -194,7 +194,7 @@ const port = process.env.PORT || 3000;
 const server = app.listen(port, () => {
   console.log(`API rodando em http://localhost:${port}`);
   automacaoEmailFrete.iniciar();
-  migrarRastreamento().catch(() => {
+  migrarRastreamento().then(() => loteRastreamento.iniciarAgenda()).catch(() => {
     console.error('Armazenamento de rastreamento indisponível; consulta de entrega não inicializada.');
   });
 });
@@ -208,6 +208,7 @@ function encerrar(signal) {
   if (encerrando) return;
   encerrando = true;
   automacaoEmailFrete.parar();
+  loteRastreamento.pararAgenda();
   console.log(`\n${signal} recebido. Encerrando a API...`);
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(1), 5000).unref();

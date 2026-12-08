@@ -2,10 +2,13 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-function arquivoPadrao() {
+function namespaceRastreamento() {
   const ambiente = [process.env.SANKHYA_API_BASE_URL, process.env.SANKHYA_OM_BASE_URL, process.env.SANKHYA_CLIENT_ID];
-  const namespace = crypto.createHash('sha256').update(JSON.stringify(ambiente)).digest('hex').slice(0, 16);
-  return path.join(process.cwd(), 'data', `frete-rastreamento-${namespace}.json`);
+  return crypto.createHash('sha256').update(JSON.stringify(ambiente)).digest('hex').slice(0, 16);
+}
+
+function arquivoPadrao() {
+  return path.join(process.cwd(), 'data', `frete-rastreamento-${namespaceRastreamento()}.json`);
 }
 
 function pendente() {
@@ -58,7 +61,19 @@ function criarFreteRastreamentoStore({ arquivo = arquivoPadrao() } = {}) {
     fila = tarefa.catch(() => {});
     return tarefa;
   }
-  return { ler, transacao, migrar: () => transacao(() => ({ versao: 1 })) };
+  return {
+    ler, transacao, migrar: () => transacao(() => ({ versao: 1 })),
+    lerRegistros: async (chaves) => {
+      const { fretes } = await ler();
+      return new Map(chaves.map((chave) => [chave, fretes[chave]]));
+    },
+    lerRegistro: async (chave) => (await ler()).fretes[chave],
+    alterarRegistro: (chave, atualizar) => transacao((estado) => {
+      const novo = atualizar(estado.fretes[chave]);
+      if (novo !== undefined) estado.fretes[chave] = novo;
+      return novo;
+    })
+  };
 }
 
-module.exports = { arquivoPadrao, pendente, migrarEstado, criarFreteRastreamentoStore };
+module.exports = { arquivoPadrao, namespaceRastreamento, pendente, migrarEstado, criarFreteRastreamentoStore };

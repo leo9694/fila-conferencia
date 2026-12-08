@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { criarFreteRastreamentoStore, migrarEstado } = require('../api/freteRastreamentoStore');
-const { chaveValida, aplicarResultado, criarRastreamentoFrete } = require('../api/freteRastreamento');
+const { chaveValida, aplicarResultado, criarRastreamentoFrete, statusGrade } = require('../api/freteRastreamento');
 
 const baseChave = '5126111234567800019555001000000001112345678';
 let soma = 0;
@@ -116,7 +116,7 @@ test('persiste cada atualização ordenada com unidade, descrição e data origi
   assert.deepEqual(falha.ocorrencias, resultado.ocorrencias);
 });
 
-test('confirmação antiga só recupera histórico no clique explícito e não repete consulta', async (t) => {
+test('confirmação antiga sem histórico não consulta a SSW nem ao abrir os detalhes', async (t) => {
   let chamadas = 0;
   const { servico, store } = await ambiente(t, { id: 'ssw', homologado: true, consultar: async () => { chamadas++; return entrega; } });
   const antigo = aplicarResultado(null, entrega, agora().toISOString());
@@ -126,23 +126,69 @@ test('confirmação antiga só recupera histórico no clique explícito e não r
   await servico.consultarNota(1, query);
   assert.equal(chamadas, 0);
   const r = await servico.consultarNota(1, query, { historico: true });
-  assert.equal(r.ocorrencias.length, 1);
+  assert.deepEqual(r.ocorrencias, []);
   assert.equal(r.confirmadoEm, antigo.confirmadoEm);
   assert(!JSON.stringify(r).includes(chave));
   await servico.consultarNota(1, query, { historico: true });
+  assert.equal(chamadas, 0);
+});
+
+test('ausência explícita em nota com mais de um mês é persistida como expirada', async (t) => {
+  let chamadas = 0;
+  const provedor = { id: 'ssw', homologado: true, consultar: async () => { chamadas++; return { resultado: 'SEM_RASTREIO' }; } };
+  const { servico, arquivo } = await ambiente(t, provedor);
+  const lerNota = async () => [{ CHAVENFE: chave, DATA_RASTREIO: '2026-10-22' }];
+  const primeiro = await servico.consultarNota(1, lerNota);
+  const reiniciado = criarRastreamentoFrete({ store: criarFreteRastreamentoStore({ arquivo }), provedor,
+    agora: () => new Date('2026-12-01T16:00:00Z') });
+  const segundo = await reiniciado.consultarNota(1, lerNota);
+  assert.deepEqual(segundo, primeiro);
+  assert.equal(segundo.disponibilidade, 'EXPIRADO');
   assert.equal(chamadas, 1);
 });
 
-test('falha ao recuperar histórico antigo mantém confirmação e limita novas tentativas', async (t) => {
-  let chamadas = 0;
-  const { servico, store } = await ambiente(t, { id: 'ssw', homologado: true, consultar: async () => { chamadas++; return { resultado: 'HTTP_403' }; } });
-  const antigo = aplicarResultado(null, entrega, agora().toISOString());
-  delete antigo.ocorrencias;
-  await store.transacao(estado => { estado.fretes[chave] = antigo; });
-  await servico.consultar(chave, { historico: true });
-  await servico.consultar(chave, { historico: true });
-  assert.equal(chamadas, 1);
-  const salvo = (await store.ler()).fretes[chave];
-  assert.equal(salvo.status, 'ENTREGUE');
-  assert.equal(salvo.confirmadoEm, antigo.confirmadoEm);
+test('ausência em nota recente ou com exatamente um mês permite consultar novamente', async (t) => {
+  const sem = { resultado: 'SEM_RASTREIO' };
+  let minuto = 0;
+  const { store } = await ambiente(t);
+  const respostas = [sem, { resultado: 'OK', ocorrencias: [{ tipo: 'MOVIMENTACAO' }] }];
+  const servico = criarRastreamentoFrete({ store, provedor: { id: 'ssw', homologado: true, consultar: async () => respostas.shift() },
+    agora: () => new Date(Date.parse(agora()) + minuto * 60_000) });
+  assert.equal(statusGrade(await servico.consultar(chave, '2026-11-22')), 'NAO_GERADO');
+  minuto = 6;
+  assert.equal(statusGrade(await servico.consultar(chave, '2026-11-22')), 'EM_ANDAMENTO');
+  assert.equal(statusGrade(aplicarResultado(null, sem, '2026-03-31T16:00:00Z', '2026-02-28')), 'NAO_GERADO');
+  assert.equal(statusGrade(aplicarResultado(null, sem, '2026-03-31T16:00:00Z', '2026-02-27')), 'EXPIRADO');
+  assert.equal(statusGrade(aplicarResultado(null, { resultado: 'HTTP_403' }, agora().toISOString(), '2026-09-01')), 'NAO_GERADO');
+});
+
+test('falha temporária mantém histórico e pode ser seguida de entrega definitiva', async (t) => {
+  const respostas = [
+    { resultado: 'OK', ocorrencias: [{ tipo: 'MOVIMENTACAO', titulo: 'EM TRANSITO' }] },
+    { resultado: 'HTTP_403' },
+    entrega
+  ];
+  const { store } = await ambiente(t);
+  let minuto = 0;
+  const provedor = { id: 'ssw', homologado: true, consultar: async () => respostas.shift() };
+  const servico = criarRastreamentoFrete({ store, provedor, agora: () => new Date(Date.parse(agora()) + minuto * 60_000) });
+  assert.equal((await servico.consultar(chave)).status, 'PENDENTE');
+  minuto = 6;
+  const falhou = await servico.consultar(chave);
+  assert.equal(falhou.resultadoUltimaConsulta, 'HTTP_403');
+  assert.equal(falhou.ocorrencias[0].titulo, 'EM TRANSITO');
+  minuto = 12;
+  assert.equal((await servico.consultar(chave)).status, 'ENTREGUE');
+  minuto = 30;
+  assert.equal((await servico.consultar(chave)).resultadoUltimaConsulta, 'OK');
+});
+
+test('uma reserva interrompida expira e pode ser recuperada', async (t) => {
+  const { store, servico } = await ambiente(t, { id: 'ssw', homologado: true, consultar: async () => entrega });
+  await store.transacao(estado => {
+    estado.fretes[chave] = { status: 'PENDENTE', consultaId: 'reserva-antiga', consultaAte: '2026-11-23T15:59:00Z' };
+  });
+  const atualizado = await servico.consultar(chave);
+  assert.equal(atualizado.status, 'ENTREGUE');
+  assert.equal(atualizado.consultaId, undefined);
 });

@@ -4,6 +4,7 @@
   const cabecalho = $('colunas');
   const linhas = $('linhas');
   const consultar = form.querySelector('button[type="submit"]');
+  const atualizarRastreio = $('atualizar-rastreio');
   const dialogo = $('dialogo');
   const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const numero = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
@@ -12,8 +13,10 @@
   let filtros;
   let requisicao;
   let requisicaoHistorico;
+  let requisicaoRastreio;
   let pagina = 1;
   let temMais = false;
+  const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue' };
 
   function paginacao() {
     $('pagina').textContent = `Página ${pagina}`;
@@ -228,6 +231,13 @@
       const sugestoes = new Map(nota.sugestoes.map((sugestao) => [String(sugestao.codigo), sugestao]));
       tr.addEventListener('click', () => abrirDetalhes(nota, campos, sugestoes, dados.colunas, dados.transportadoras || []));
       campos.forEach((valor, indice) => {
+        if (indice === 1) {
+          const codigo = Object.hasOwn(textosRastreio, nota.rastreamento) ? nota.rastreamento : 'NAO_GERADO';
+          const badge = document.createElement('span');
+          badge.className = `definicao-frete-rastreio is-${codigo.toLowerCase()}`;
+          badge.textContent = textosRastreio[codigo];
+          tr.insertCell().append(badge);
+        }
         const td = tr.insertCell();
         td.textContent = valor || '—';
         if (indice >= 4) td.className = 'analise-frete-numero';
@@ -303,6 +313,58 @@
     }
   }
 
+  async function atualizarRastreamento() {
+    if (requisicaoRastreio || !form.reportValidity()) return;
+    const pedido = new AbortController();
+    const aplicados = Object.fromEntries(new FormData(form));
+    const consultaAnterior = filtros;
+    requisicaoRastreio = pedido;
+    atualizarRastreio.disabled = true;
+    const status = $('rastreio-status');
+    status.hidden = false;
+    status.textContent = 'Iniciando atualização de rastreamento…';
+    const url = '/api/transporte/definicao-frete/rastreamento';
+    async function solicitar(endereco, opcoes) {
+      const resposta = await fetch(endereco, { ...opcoes, signal: pedido.signal });
+      const dados = await resposta.json();
+      if (!resposta.ok) throw new Error(dados.erro || 'Não foi possível atualizar o rastreamento.');
+      return dados;
+    }
+    try {
+      let lote = await solicitar(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(aplicados) });
+      while (lote.estado === 'ATUALIZANDO') {
+        if (lote.total != null) status.textContent = `Rastreamento: ${lote.processadas} de ${lote.total} notas verificadas.`;
+        await new Promise((resolver) => setTimeout(resolver, 2000));
+        if (pedido.signal.aborted) return;
+        lote = await solicitar(`${url}/${lote.id}`);
+      }
+      const mensagens = {
+        BLOQUEADO: 'A SSW limitou as consultas. Os resultados obtidos foram salvos.',
+        OCUPADO: 'Já existe outra atualização de rastreamento em andamento.',
+        ERRO: 'A atualização foi interrompida. Os resultados obtidos foram salvos.',
+        INTERROMPIDO: 'A atualização de rastreamento foi interrompida.'
+      };
+      status.textContent = mensagens[lote.estado] || `Rastreamento atualizado. ${lote.processadas} notas verificadas.`
+        + (lote.falhas ? ` ${lote.falhas} consultas com falha.` : '');
+      if (requisicaoRastreio === pedido && !requisicao) {
+        if (filtros === consultaAnterior && JSON.stringify(filtros) !== JSON.stringify(aplicados)) {
+          filtros = aplicados;
+          pagina = 1;
+        }
+        carregar(pagina);
+      }
+    } catch (erro) {
+      if (!pedido.signal.aborted) status.textContent = erro.message;
+    } finally {
+      if (requisicaoRastreio === pedido) {
+        requisicaoRastreio = null;
+        atualizarRastreio.disabled = false;
+      }
+    }
+  }
+
+  atualizarRastreio.addEventListener('click', atualizarRastreamento);
   form.addEventListener('submit', (evento) => {
     evento.preventDefault();
     if (requisicao) return;
@@ -329,6 +391,10 @@
     limparSessao() {
       requisicao?.abort();
       requisicaoHistorico?.abort();
+      requisicaoRastreio?.abort();
+      requisicaoRastreio = null;
+      atualizarRastreio.disabled = false;
+      $('rastreio-status').hidden = true;
       requisicaoHistorico = null;
       if (dialogo.open) dialogo.close();
       requisicao = null;
