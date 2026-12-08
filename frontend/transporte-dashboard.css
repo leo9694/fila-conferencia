@@ -456,7 +456,8 @@ button.frete-status-entrega:disabled { cursor: wait; }
 .frete-entrega-dialogo { box-sizing: border-box; width: min(880px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; color: #21465b; background: #fbfdfd; }
 .frete-entrega-dialogo::backdrop { background: rgb(25 55 70 / 42%); backdrop-filter: blur(3px); }
 .frete-entrega-dialogo > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.frete-entrega-dialogo h2 { margin: 0; font-size: 18px; }
+.frete-entrega-dialogo h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; font-size: 18px; }
+.frete-entrega-ultima-consulta { color: #a72420; font-size: .75rem; font-weight: 700; }
 .frete-entrega-dialogo h3 { margin: 18px 0 10px; font-size: 14px; }
 .frete-entrega-dialogo form { margin: 0; }
 .frete-entrega-dialogo form, .frete-entrega-acoes { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }

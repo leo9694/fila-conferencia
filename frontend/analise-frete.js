@@ -333,13 +333,24 @@
 
   function renderHistoricoEntrega(nota, r = {}, carregando = false, status = null) {
     tituloEntrega.textContent = `Entrega da nota ${nota.NUMNOTA || '—'}`;
-    const dados = secaoDetalhes(null, [
+    const ultimaConsulta = dataHoraEntrega(r.ultimaConsultaEm);
+    const entregue = r.status === 'ENTREGUE' || r.statusRastreio === 'ENTREGUE';
+    const destacarConsulta = !entregue && ultimaConsulta !== '—';
+    if (destacarConsulta) {
+      const consulta = document.createElement('time');
+      consulta.className = 'frete-entrega-ultima-consulta';
+      consulta.dateTime = r.ultimaConsultaEm;
+      consulta.textContent = `Última consulta ${ultimaConsulta}`;
+      tituloEntrega.append(consulta);
+    }
+    const campos = [
       ['Status', status || (r.status === 'ENTREGUE' ? 'ENTREGUE' : 'PENDENTE')],
       ['Entrega confirmada', dataHoraEntrega(r.confirmadoEm)], ['Previsão de entrega', dataBr(r.previsaoEntrega)],
       ['Cliente', `${nota.CODPARC || '—'} - ${nota.CLIENTE || '—'}`],
-      ['Destino', nota.CIDADE || '—'], ['Transportadora', nota.TRANSPORTADORA || '—'],
-      ['Última consulta', dataHoraEntrega(r.ultimaConsultaEm)]
-    ]);
+      ['Destino', nota.CIDADE || '—'], ['Transportadora', nota.TRANSPORTADORA || '—']
+    ];
+    if (!destacarConsulta) campos.push(['Última consulta', ultimaConsulta]);
+    const dados = secaoDetalhes(null, campos);
     dados.className = 'frete-entrega-dados';
     const titulo = document.createElement('h3');
     titulo.textContent = 'Atualizações do transporte';

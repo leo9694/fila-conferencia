@@ -28,11 +28,12 @@ const nota = { NUMNOTA: 123, NUNOTA: 456, CODTIPOPER: 35, DATA_PEDIDO: '2026-11-
 
 test('painel da definição carrega o histórico salvo e só atualiza após o clique', async () => {
   const chamadas = [];
+  const ultimaConsultaEm = '2026-12-08T16:00:00Z';
   const { api, historico } = ambiente(async (url, opcoes) => {
     chamadas.push([url, opcoes.method]);
     return { ok: true, json: async () => opcoes.method === 'GET'
-      ? { statusRastreio: 'EM_ANDAMENTO', ocorrencias: [{ titulo: 'Em rota' }] }
-      : { statusRastreio: 'ENTREGUE', disponibilidade: 'CONFIRMADO', ocorrencias: [{ titulo: 'Entrega confirmada' }] } };
+      ? { statusRastreio: 'EM_ANDAMENTO', ultimaConsultaEm, ocorrencias: [{ titulo: 'Em rota' }] }
+      : { statusRastreio: 'ENTREGUE', ultimaConsultaEm, disponibilidade: 'CONFIRMADO', ocorrencias: [{ titulo: 'Entrega confirmada' }] } };
   });
   const status = [];
   await api.abrirHistoricoEntrega(nota, null, { somenteSalvo: true, aoAtualizar: (r) => status.push(r.statusRastreio) });
@@ -42,11 +43,17 @@ test('painel da definição carrega o histórico salvo e só atualiza após o cl
   assert.equal(atualizar.hidden, false);
   assert.deepEqual(chamadas.map(([, metodo]) => metodo), ['GET']);
   assert.match(historico().textContent, /Em andamento.*Em rota/);
+  const titulo = historico().firstElementChild.firstElementChild;
+  const consulta = titulo.children[1];
+  assert.equal(consulta.dateTime, ultimaConsultaEm);
+  assert.equal(consulta.className, 'frete-entrega-ultima-consulta');
+  assert.match(consulta.textContent, /Última consulta 08\/12\/2026/);
   await atualizar.click();
   assert.deepEqual(chamadas.map(([, metodo]) => metodo), ['GET', 'POST']);
   assert.ok(chamadas.every(([url]) => url.endsWith('/456/rastreamento')));
   assert.deepEqual(status, ['EM_ANDAMENTO', 'ENTREGUE']);
   assert.equal(atualizar.disabled, true);
+  assert.equal(titulo.textContent, 'Entrega da nota 123');
   assert.match(historico().textContent, /Entregue.*Entrega confirmada/);
 });
 const grupo = { ...nota, ctes: [], simulacoes: [] };
