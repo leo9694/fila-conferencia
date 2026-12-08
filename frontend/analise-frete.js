@@ -61,7 +61,8 @@
     if (linhas > 1) td.rowSpan = linhas;
     if (!pedido.ctes.length) {
       const div = document.createElement('div');
-      div.textContent = 'Sem CT-e emitido vinculado';
+      div.textContent = pedido.notasDetalhes?.some((nota) => nota.adicionais?.length)
+        ? 'Somente CT-e adicional' : 'Sem CT-e emitido vinculado';
       td.appendChild(div);
     } else {
       for (const cte of pedido.ctes) {
@@ -74,7 +75,28 @@
     const opcoes = { linhas };
     celula(tr, [moeda(pedido.valorTde)], { ...opcoes, classe: 'analise-frete-numero' });
     celula(tr, [moeda(pedido.valorTda)], { ...opcoes, classe: 'analise-frete-numero' });
-    celula(tr, [pedido.ctes.length ? moeda(pedido.real) : '—'], { ...opcoes, classe: 'analise-frete-numero' });
+    celula(tr, [moeda(pedido.real)], { ...opcoes, classe: 'analise-frete-numero' });
+  }
+
+  function celulaCtesAdicionais(tr, nota) {
+    const adicionais = nota.adicionais || [];
+    const td = celula(tr, adicionais.length ? [] : ['—'], { classe: 'analise-frete-cte' });
+    for (const [indice, cte] of adicionais.entries()) {
+      if (indice > 0) td.appendChild(document.createTextNode(' · '));
+      const tipo = cte.tipos.join(' / ');
+      if (!/^\d{44}$/.test(cte.CHAVEACESSO || '')) {
+        td.appendChild(document.createTextNode(tipo));
+        continue;
+      }
+      const link = document.createElement('a');
+      link.href = `/api/transporte/analise-frete/ctes/${cte.CHAVEACESSO}/visualizar`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = tipo;
+      link.title = `Abrir CT-e ${cte.NUM_CTE} · ${tipo}`;
+      link.setAttribute('aria-label', link.title);
+      td.appendChild(link);
+    }
   }
 
   function render(linhas) {
@@ -97,6 +119,7 @@
         celulaNota(tr, nota);
         celula(tr, [dataBr(nota.DATA_PEDIDO)]);
         celula(tr, [`${nota.CODPARC || '—'} - ${nota.CLIENTE || 'Cliente sem nome'}`]);
+        celulaCtesAdicionais(tr, nota);
         celula(tr, [nota.CIDADE || '—']);
         celula(tr, [nota.TRANSPORTADORA || '—']);
         celula(tr, [moeda(nota.VLRNOTA)], { classe: 'analise-frete-numero' });
@@ -207,9 +230,11 @@
       simulacao.appendChild(aviso);
     }
     corpo.appendChild(simulacao);
-    for (const cte of grupo.ctes) {
+    const documentosCte = [...grupo.ctes, ...(nota.adicionais || [])];
+    for (const cte of documentosCte) {
       const importado = Number(cte.STATUS_IMPORTACAO) === 2;
-      const secao = secaoDetalhes(`CT-e ${cte.NUM_CTE || '—'}`, [
+      const tituloCte = `CT-e ${cte.NUM_CTE || '—'}${cte.tipos?.length ? ` · ${cte.tipos.join(' / ')}` : ''}`;
+      const secao = secaoDetalhes(tituloCte, [
         ['Emissor', cte.TRANSPORTADORA_CTE],
         ['Valor do CT-e', moeda(cte.FRETE_CTE_TOTAL ?? cte.FRETE_REAL)]
       ]);
@@ -227,7 +252,7 @@
       secao.firstElementChild.appendChild(acoes);
       corpo.appendChild(secao);
     }
-    if (!grupo.ctes.length) {
+    if (!documentosCte.length) {
       const aviso = document.createElement('p');
       aviso.className = 'analise-frete-detalhes-aviso';
       aviso.textContent = 'Sem CT-e vinculado';

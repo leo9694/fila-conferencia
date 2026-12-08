@@ -5,6 +5,7 @@ const { resumirCtes } = require('./analiseFreteGraficos');
 const caches = new WeakMap();
 const TAMANHO_PAGINA = 30;
 const normalizar = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const centavos = (v) => v != null && v !== '' && Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) : null;
 
 function sqlEscopoNotas(f) {
   if (!f.cliente) {
@@ -36,40 +37,156 @@ function sqlBase(f, offset) {
   ), ARQUIVOS AS (
     SELECT IX.CHAVEACESSO,IX.NUMNOTA NUM_CTE,IX.XNOMEEMIT TRANSPORTADORA_CTE,
       IX.VLRNOTA FRETE_CTE_TOTAL,IX.STATUS STATUS_IMPORTACAO,IX.DOCSREF,
+      IX.SITUACAOCTE,IX.TIPOCTE,IX.DHEMISS,
       ROW_NUMBER() OVER(PARTITION BY IX.CHAVEACESSO ORDER BY IX.NUARQUIVO DESC) RN
     FROM TGFIXN IX WHERE IX.TIPO='C' AND IX.CHAVEACESSO IS NOT NULL AND IX.DOCSREF IS NOT NULL
   ), REFERENCIAS AS (
     SELECT /*+ MATERIALIZE */ DISTINCT A.CHAVEACESSO,A.NUM_CTE,A.TRANSPORTADORA_CTE,
-      A.FRETE_CTE_TOTAL,A.STATUS_IMPORTACAO,X.CHAVE,
-      COUNT(*) OVER(PARTITION BY A.CHAVEACESSO) REFERENCIAS_TOTAL
+      A.FRETE_CTE_TOTAL,A.STATUS_IMPORTACAO,A.SITUACAOCTE,A.TIPOCTE,
+      TO_CHAR(A.DHEMISS,'YYYY-MM-DD HH24:MI:SS') EMISSAO_CTE,X.CHAVE,
+      COUNT(DISTINCT X.CHAVE) OVER(PARTITION BY A.CHAVEACESSO) REFERENCIAS_TOTAL,
+      DENSE_RANK() OVER(PARTITION BY A.CHAVEACESSO ORDER BY X.CHAVE) REFERENCIA_ORDEM
     FROM ARQUIVOS A, XMLTABLE('/docsRef/chaveAcesso' PASSING XMLTYPE(A.DOCSREF)
       COLUMNS CHAVE VARCHAR2(44) PATH '.') X WHERE A.RN=1
+      AND SUBSTR(X.CHAVE,21,2) IN ('55','65')
   )
   SELECT N.*,R.CHAVEACESSO,R.NUM_CTE,R.TRANSPORTADORA_CTE,R.FRETE_CTE_TOTAL,
-    R.STATUS_IMPORTACAO,R.REFERENCIAS_TOTAL
+    R.STATUS_IMPORTACAO,R.SITUACAOCTE,R.TIPOCTE,R.EMISSAO_CTE,R.REFERENCIAS_TOTAL,R.REFERENCIA_ORDEM
   FROM NOTAS N LEFT JOIN REFERENCIAS R ON R.CHAVE=N.CHAVENFE
-  ORDER BY N.NUNOTA DESC,R.CHAVEACESSO
+  ORDER BY N.NUNOTA DESC,R.EMISSAO_CTE,R.CHAVEACESSO
   OFFSET ${offset} ROWS FETCH NEXT 1000 ROWS ONLY`;
 }
 
-function agrupar(registros) {
-  const grupos = new Map();
-  for (const r of registros) {
-    const chave = r.CHAVEACESSO || `nota:${r.NUNOTA}`;
-    if (!grupos.has(chave)) grupos.set(chave, { chave, cte: r.CHAVEACESSO ? r : null, notas: new Map() });
-    grupos.get(chave).notas.set(Number(r.NUNOTA), r);
+async function incluirComplementares(registros, executeQuery) {
+  const originais = new Map();
+  const diretos = new Set();
+  for (const nota of registros) {
+    if (!/^\d{44}$/.test(nota.CHAVEACESSO || '')) continue;
+    if (!originais.has(nota.CHAVEACESSO)) originais.set(nota.CHAVEACESSO, []);
+    originais.get(nota.CHAVEACESSO).push(nota);
+    diretos.add(`${nota.CHAVEACESSO}:${nota.NUNOTA}`);
   }
-  return [...grupos.values()].map((g) => ({ ...g, notas: [...g.notas.values()] }));
+  if (!originais.size) return;
+  const complementares = await executeQuery(`WITH XML_COMPLEMENTARES AS (
+    SELECT I.CHAVEACESSO,I.NUMNOTA NUM_CTE,I.XNOMEEMIT TRANSPORTADORA_CTE,
+      I.VLRNOTA FRETE_CTE_TOTAL,I.STATUS STATUS_IMPORTACAO,I.SITUACAOCTE,I.TIPOCTE,
+      TO_CHAR(I.DHEMISS,'YYYY-MM-DD HH24:MI:SS') EMISSAO_CTE,I.XML,
+      ROW_NUMBER() OVER(PARTITION BY I.CHAVEACESSO ORDER BY I.NUARQUIVO DESC) RN
+    FROM TGFIXN I WHERE I.TIPO='C' AND I.TIPOCTE='1' AND I.CHAVEACESSO IS NOT NULL
+  )
+  SELECT A.CHAVEACESSO,A.NUM_CTE,A.TRANSPORTADORA_CTE,A.FRETE_CTE_TOTAL,A.STATUS_IMPORTACAO,
+    A.SITUACAOCTE,A.TIPOCTE,A.EMISSAO_CTE,X.CHAVE_ORIGINAL
+  FROM XML_COMPLEMENTARES A, XMLTABLE('(/*:cteProc/*:CTe | /*:CTe)/*:infCte/*:infCteComp'
+    PASSING XMLTYPE(A.XML) COLUMNS CHAVE_ORIGINAL VARCHAR2(44) PATH '*:chCTe') X
+  WHERE A.RN=1 AND NVL(A.SITUACAOCTE,'A')<>'C' AND A.XML IS NOT NULL`);
+  for (const { CHAVE_ORIGINAL, ...cte } of complementares) {
+    for (const nota of originais.get(CHAVE_ORIGINAL) || []) {
+      if (!diretos.has(`${cte.CHAVEACESSO}:${nota.NUNOTA}`)) registros.push({ ...nota, ...cte });
+    }
+  }
+}
+
+function agrupar(registros) {
+  const porNota = new Map();
+  for (const r of registros) {
+    const id = Number(r.NUNOTA);
+    if (!porNota.has(id)) porNota.set(id, { nota: r, ctes: new Map() });
+    if (r.CHAVEACESSO && r.SITUACAOCTE !== 'C') porNota.get(id).ctes.set(r.CHAVEACESSO, r);
+  }
+  const grupos = new Map();
+  const chavesAdicionais = new Set();
+  for (const { nota, ctes } of porNota.values()) {
+    const documentos = [...ctes.values()].sort((a, b) => String(a.EMISSAO_CTE || '').localeCompare(String(b.EMISSAO_CTE || ''))
+      || String(a.CHAVEACESSO).localeCompare(String(b.CHAVEACESSO)));
+    const principal = documentos.find((cte) => Number(cte.TIPOCTE) !== 1) || null;
+    const adicionais = documentos.filter((cte) => cte !== principal);
+    for (const cte of adicionais) chavesAdicionais.add(cte.CHAVEACESSO);
+    const chave = principal?.CHAVEACESSO || `nota:${nota.NUNOTA}`;
+    if (!grupos.has(chave)) grupos.set(chave, { chave, cte: principal, notas: [] });
+    grupos.get(chave).notas.push({ ...(principal || nota), adicionais });
+  }
+  return [...grupos.values()].map((g) => ({ ...g, ratearPrincipal: chavesAdicionais.has(g.cte?.CHAVEACESSO) }));
+}
+
+function documentosGrupo(grupo) {
+  const docs = new Map();
+  const adicionar = (cte, nota, ratear) => {
+    const chave = cte.CHAVEACESSO;
+    if (!docs.has(chave)) docs.set(chave, { cte, notas: [], parcelas: [] });
+    const doc = docs.get(chave);
+    doc.notas.push(nota);
+    if (ratear) doc.parcelas.push([Number(cte.REFERENCIA_ORDEM) || 1, Number(cte.REFERENCIAS_TOTAL) || 1]);
+  };
+  for (const nota of grupo.notas) {
+    if (grupo.cte) adicionar(grupo.ratearPrincipal ? nota : grupo.cte, nota, grupo.ratearPrincipal);
+    for (const cte of nota.adicionais || []) adicionar(cte, nota, true);
+  }
+  return [...docs.values()];
+}
+
+function valorDocumento(doc, valor) {
+  const total = centavos(valor);
+  if (total == null) return null;
+  if (!doc.parcelas.length) return total / 100;
+  // As diferenças acumuladas distribuem os centavos sem arredondar cada parcela para cima.
+  return doc.parcelas.reduce((s, [ordem, quantidade]) => s +
+    Math.round(total * ordem / quantidade) - Math.round(total * (ordem - 1) / quantidade), 0) / 100;
+}
+
+function valorReal(grupo) {
+  const valores = documentosGrupo(grupo).map((doc) => valorDocumento(doc, doc.cte.FRETE_CTE_TOTAL));
+  return valores.length && valores.every((v) => v != null)
+    ? valores.reduce((s, v) => s + centavos(v), 0) / 100 : null;
+}
+
+function tiposAdicional(taxas) {
+  const tipos = [];
+  if (taxas?.tde > 0) tipos.push('TDE');
+  if (taxas?.tda > 0) tipos.push('TDA');
+  return tipos.length ? tipos : ['OUTROS'];
+}
+
+function taxaConsolidada(grupo, taxas, tipo) {
+  const total = documentosGrupo(grupo).reduce((s, doc) =>
+    s + (centavos(valorDocumento(doc, taxas.get(doc.cte.CHAVEACESSO)?.[tipo])) || 0), 0);
+  return total > 0 ? total / 100 : null;
+}
+
+function graficosPorDocumento(grupos, taxas) {
+  const docs = new Map();
+  for (const grupo of grupos) {
+    const documentos = documentosGrupo(grupo);
+    if (!documentos.length) {
+      docs.set(grupo.chave, { cte: null, notas: grupo.notas });
+      continue;
+    }
+    for (const doc of documentos) {
+      const chave = doc.cte.CHAVEACESSO;
+      if (!docs.has(chave)) docs.set(chave, { cte: doc.cte, notas: [], parcelas: [] });
+      const total = docs.get(chave);
+      total.notas.push(...doc.notas);
+      total.parcelas.push(...doc.parcelas);
+    }
+  }
+  const dados = [...docs.values()].map((doc) => doc.cte ? {
+    ...doc, cte: { ...doc.cte, FRETE_CTE_TOTAL: valorDocumento(doc, doc.cte.FRETE_CTE_TOTAL) }
+  } : doc);
+  return resumirCtes(dados, (doc) => {
+    const valores = taxas.get(doc.cte.CHAVEACESSO);
+    return { ...valores, tde: valorDocumento(doc, valores?.tde), tda: valorDocumento(doc, valores?.tda) };
+  });
 }
 
 function filtrar(grupos, f) {
   const termo = normalizar(f.busca).trim();
   return grupos.filter((g) => {
     if (f.transportadoras.length && !g.notas.some((n) => f.transportadoras.includes(Number(n.CODPARCTRANSP)))) return false;
-    if (f.cteEmitido === 'com' && !g.cte || f.cteEmitido === 'sem' && g.cte) return false;
-    if (f.statusCte === 'importado' && (!g.cte || Number(g.cte.STATUS_IMPORTACAO) !== 2)) return false;
-    if (f.statusCte === 'pendente' && (!g.cte || Number(g.cte.STATUS_IMPORTACAO) === 2)) return false;
-    return !termo || g.notas.some((n) => [n.CODPARC,n.CLIENTE,n.CIDADE,n.NUMNOTA,n.NUNOTA,g.cte?.NUM_CTE]
+    const docs = documentosGrupo(g);
+    if (f.cteEmitido === 'com' && !docs.length || f.cteEmitido === 'sem' && docs.length) return false;
+    if (f.statusCte === 'importado' && !docs.some(({ cte }) => Number(cte.STATUS_IMPORTACAO) === 2)) return false;
+    if (f.statusCte === 'pendente' && !docs.some(({ cte }) => Number(cte.STATUS_IMPORTACAO) !== 2)) return false;
+    return !termo || g.notas.some((n) => [n.CODPARC,n.CLIENTE,n.CIDADE,n.NUMNOTA,n.NUNOTA,g.cte?.NUM_CTE,
+      ...(n.adicionais || []).map((cte) => cte.NUM_CTE)]
       .some((v) => normalizar(v).includes(termo)));
   });
 }
@@ -108,16 +225,17 @@ function consolidar(g, simulacoes, simularTabelas) {
   const c = g.cte;
   // Não comparar o custo integral de um CT-e com apenas parte das notas selecionadas pelo período.
   const incompleto = c && new Set(notas.map((n) => n.CHAVENFE)).size < Number(c.REFERENCIAS_TOTAL);
-  const real = c?.FRETE_CTE_TOTAL == null ? null : Number(c.FRETE_CTE_TOTAL);
+  const real = valorReal(g);
   const sugestoes = simularCargaConsolidada(notas, simulacoes, simularTabelas).map((s) => ({ ...s,
     diferenca: !incompleto && real != null && s.valor != null ? Math.round((real-s.valor)*100)/100 : null }));
-  return { ...notas[0], agrupadoCte: notas.length > 1,
+  const { adicionais, ...notaBase } = notas[0];
+  return { ...notaBase, agrupadoCte: notas.length > 1,
     NUNOTA: lista('NUNOTA'), NUMNOTA: lista('NUMNOTA'), CODEMP: lista('CODEMP'), NOMEEMP: lista('NOMEEMP'),
     CODPARC: lista('CODPARC'), CLIENTE: lista('CLIENTE'), CIDADE: lista('CIDADE'), CIF_FOB: lista('CIF_FOB'),
     VLRNOTA: soma('VLRNOTA'), VLRFRETE: soma('VLRFRETE'), PESO: soma('PESO'), QTDVOL: soma('QTDVOL'),
     notasDetalhes,
     real, compartilhado: false, grupoIncompleto: Boolean(incompleto),
-    ctes: c ? [{ ...c, FRETE_REAL: real }] : [], simulacoes: sugestoes };
+    ctes: c ? [{ ...c, FRETE_REAL: c.FRETE_CTE_TOTAL }] : [], simulacoes: sugestoes };
 }
 
 async function carregarSimulacoes(grupos, cache, executeQuery, sqlSimulacoes) {
@@ -133,7 +251,7 @@ async function carregarSimulacoes(grupos, cache, executeQuery, sqlSimulacoes) {
 }
 
 async function carregarTde(grupos, cache, executeQuery) {
-  const chaves = [...new Set(grupos.map((grupo) => grupo.cte?.CHAVEACESSO)
+  const chaves = [...new Set(grupos.flatMap((grupo) => documentosGrupo(grupo).map(({ cte }) => cte.CHAVEACESSO))
     .filter((chave) => /^\d{44}$/.test(chave) && !cache.has(chave)))];
   for (let i = 0; i < chaves.length; i += 500) {
     const lote = chaves.slice(i, i + 500);
@@ -166,6 +284,7 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
         registros.push(...lote);
         if (lote.length < 1000) break;
       }
+      await incluirComplementares(registros, executeQuery);
       return agrupar(registros);
     })();
     if (cache.size >= 8) cache.delete(cache.keys().next().value);
@@ -180,9 +299,10 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
     .filter((g) => g.notas.length) : grupos;
   const base = filtrar(gruposEmpresa, f);
   const usados = opcoes ? [opcoes] : [...filtros.map(([coluna]) => coluna), ordem?.coluna];
-  const valorTde = (grupo) => entrada.tdes.get(grupo.cte?.CHAVEACESSO)?.tde ?? null;
-  const valorTda = (grupo) => entrada.tdes.get(grupo.cte?.CHAVEACESSO)?.tda ?? null;
-  if (usados.some((coluna) => ['tde', 'tda'].includes(coluna))) await carregarTde(base, entrada.tdes, executeQuery);
+  const valorTde = (grupo) => taxaConsolidada(grupo, entrada.tdes, 'tde');
+  const valorTda = (grupo) => taxaConsolidada(grupo, entrada.tdes, 'tda');
+  const tipos = (cte) => tiposAdicional(entrada.tdes.get(cte.CHAVEACESSO));
+  if (usados.some((coluna) => ['tde', 'tda', 'cteAdicional'].includes(coluna))) await carregarTde(base, entrada.tdes, executeQuery);
   if (usados.some((coluna) => simuladas.has(coluna))) {
     await carregarSimulacoes(base, entrada.simulacoes, executeQuery, sqlSimulacoes);
   }
@@ -191,8 +311,16 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
     if (!consolidados.has(grupo)) consolidados.set(grupo, consolidar(grupo, entrada.simulacoes, simularTabelas));
     return consolidados.get(grupo);
   };
-  const valores = (grupo, coluna) => valoresColuna(grupo, coluna, obterConsolidado, valorTde, valorTda);
-  const montarLinha = (grupo) => ({ ...obterConsolidado(grupo), valorTde: valorTde(grupo), valorTda: valorTda(grupo) });
+  const valores = (grupo, coluna) => valoresColuna(grupo, coluna, obterConsolidado, valorTde, valorTda, valorReal, tipos);
+  const montarLinha = (grupo) => {
+    const linha = obterConsolidado(grupo);
+    return { ...linha, valorTde: valorTde(grupo), valorTda: valorTda(grupo),
+      notasDetalhes: linha.notasDetalhes.map((nota) => ({ ...nota, adicionais: (nota.adicionais || []).map((cte) => ({
+        CHAVEACESSO: cte.CHAVEACESSO, NUM_CTE: cte.NUM_CTE, tipos: tipos(cte),
+        TRANSPORTADORA_CTE: cte.TRANSPORTADORA_CTE, FRETE_CTE_TOTAL: cte.FRETE_CTE_TOTAL,
+        STATUS_IMPORTACAO: cte.STATUS_IMPORTACAO
+      })) })) };
+  };
   if (opcoes) {
     return { valores: [...new Set(base.flatMap((grupo) => valores(grupo, opcoes)))]
       .sort((a, b) => compararColuna(opcoes, a, b)) };
@@ -206,7 +334,7 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
   }
   if (query.graficos === true) {
     await carregarTde(selecionados, entrada.tdes, executeQuery);
-    return { graficos: resumirCtes(selecionados, (grupo) => entrada.tdes.get(grupo.cte?.CHAVEACESSO)) };
+    return { graficos: graficosPorDocumento(selecionados, entrada.tdes) };
   }
   if (query.exportar === true) {
     await Promise.all([

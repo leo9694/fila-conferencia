@@ -4,6 +4,47 @@ const { resumirCtes } = require('../api/analiseFreteGraficos');
 const { carregarAnaliseFrete } = require('../api/analiseFrete');
 const grupo = (chave, frete, transportadora = 'Emissor CT-e') => ({ cte: { CHAVEACESSO: chave,
   FRETE_CTE_TOTAL: frete, TRANSPORTADORA_CTE: transportadora }, notas: [{ NUNOTA: 1 }, { NUNOTA: 2 }] });
+
+test('soma CT-es adicionais diretos e indiretos e rateia os compartilhados sem contar cancelados', async () => {
+  const { consultar } = require('../api/analiseFreteConsulta');
+  const [a, b, tde, tda, outro, cancelado] = ['1', '2', '3', '4', '5', '6'].map((n) => n.repeat(44));
+  const doc = (chave, valor, numero, situacao = 'A') => ({
+    CHAVEACESSO: chave, FRETE_CTE_TOTAL: valor, NUM_CTE: numero, STATUS_IMPORTACAO: 2,
+    SITUACAOCTE: situacao, EMISSAO_CTE: `2026-11-${numero}`, TRANSPORTADORA_CTE: 'Emissor',
+    REFERENCIAS_TOTAL: 1, REFERENCIA_ORDEM: 1
+  });
+  const nota = (n) => ({ NUNOTA: n, NUMNOTA: 80000 + n, CHAVENFE: String(n), VLRNOTA: 500, CODTIPOPER: 35 });
+  const taxaCompartilhada = { ...doc(tde, 200.01, 12), REFERENCIAS_TOTAL: 2 };
+  const executar = async (sql) => {
+    if (sql.startsWith('WITH NOTAS')) return [
+      { ...nota(2), ...doc(b, 90, 11) }, { ...nota(2), ...taxaCompartilhada, REFERENCIA_ORDEM: 2 },
+      { ...nota(1), ...doc(a, 100, 10) }, { ...nota(1), ...taxaCompartilhada },
+      { ...nota(1), ...doc(outro, 20, 14) }, { ...nota(1), ...doc(cancelado, 400, 15, 'C') }
+    ];
+    if (sql.startsWith('WITH XML_COMPLEMENTARES')) return [
+      { ...doc(tda, 50, 13), TIPOCTE: 1, CHAVE_ORIGINAL: a }
+    ];
+    if (sql.startsWith('WITH XML_CTE')) return [
+      { CHAVEACESSO: a, VALOR_TDE: 0, VALOR_TDA: 0 }, { CHAVEACESSO: b, VALOR_TDE: 0, VALOR_TDA: 0 },
+      { CHAVEACESSO: tde, VALOR_TDE: 200.01, VALOR_TDA: 0 },
+      { CHAVEACESSO: tda, VALOR_TDE: 0, VALOR_TDA: 50 }, { CHAVEACESSO: outro, VALOR_TDE: 0, VALOR_TDA: 0 }
+    ];
+    return [];
+  };
+  const filtros = { inicio: '2026-11-01', fim: '2026-11-30', pagina: 1, transportadoras: [] };
+  const ler = (q) => consultar(filtros, q, executar, () => 'SELECT SIMULACAO', () => []);
+  const r = await ler({});
+  assert.equal(r.total, 2);
+  assert.deepEqual(r.linhas.map((l) => [l.NUMNOTA, l.real, l.valorTde, l.valorTda]), [
+    ['80002', 190, 100, null], ['80001', 270.01, 100.01, 50]
+  ]);
+  assert.deepEqual(r.linhas[1].notasDetalhes[0].adicionais.map((c) => c.tipos), [['TDE'], ['TDA'], ['OUTROS']]);
+  const { graficos } = await ler({ consultaId: r.consultaId, graficos: true });
+  assert.deepEqual([graficos.totalCtes, graficos.frete, graficos.tde.valor, graficos.tda.valor, graficos.faturado],
+    [5, 460.01, 200.01, 50, 1000]);
+  const filtrado = await ler({ consultaId: r.consultaId, filtrosColunas: { cteAdicional: ['TDA'] } });
+  assert.deepEqual(filtrado.linhas.map((l) => l.NUMNOTA), ['80001']);
+});
 const conhecidas = (tde, tda) => ({ tde, tda, tdeDisponivel: true, tdaDisponivel: true });
 
 test('gráficos contam CT-e uma vez e não multiplicam taxas pelas notas vinculadas', () => {

@@ -223,7 +223,7 @@ test('opções, filtros e ordenação de coluna incluem notas além da primeira 
   const { gerarAnaliseFreteExcel } = require('../api/analiseFreteExcel');
   const xlsx = gerarAnaliseFreteExcel(exportada.linhas);
   assert.equal(xlsx.subarray(0, 2).toString(), 'PK');
-  assert.match(xlsx.toString('utf8'), /<autoFilter ref="A1:O65"/);
+  assert.match(xlsx.toString('utf8'), /<autoFilter ref="A1:P65"/);
   assert.doesNotMatch(xlsx.toString('utf8'), /Destino da última página/);
   assert.equal(bases, 1);
 });
@@ -284,7 +284,7 @@ test('marca TDA somente quando cobrada e filtra e ordena em todas as páginas se
   const exportada = await carregarAnaliseFrete({ ...contexto, exportar: true, filtrosColunas: { tda: [valores[1]] } }, executar);
   const { gerarAnaliseFreteExcel } = require('../api/analiseFreteExcel');
   const xml = gerarAnaliseFreteExcel(exportada.linhas).toString('utf8');
-  assert.match(xml, /<c r="M2"[^>]*><v>80<\/v>/);
-  assert.match(xml, /<c r="N2"[^>]*><v>300<\/v>/);
+  assert.match(xml, /<c r="N2"[^>]*><v>80<\/v>/);
+  assert.match(xml, /<c r="O2"[^>]*><v>300<\/v>/);
   assert.equal(consultasXml, 1);
 });

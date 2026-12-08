@@ -12,7 +12,7 @@ const camposNota = {
   volumes: (n) => numero(n.QTDVOL)
 };
 const simuladas = new Set(['regiao', 'sugerido', 'diferenca']);
-const colunas = new Set([...Object.keys(camposNota), ...simuladas, 'cte', 'tde', 'tda', 'real']);
+const colunas = new Set([...Object.keys(camposNota), ...simuladas, 'cte', 'cteAdicional', 'tde', 'tda', 'real']);
 const numericas = new Set(['venda', 'peso', 'volumes', 'sugerido', 'tde', 'tda', 'real', 'diferenca']);
 
 function lerColunas(query) {
@@ -28,10 +28,13 @@ function lerColunas(query) {
   return { filtros: filtros.map(([coluna, valores]) => [coluna, new Set(valores)]), ordem, opcoes };
 }
 
-function valoresColuna(grupo, coluna, consolidar, valorTde, valorTda) {
+function valoresColuna(grupo, coluna, consolidar, valorTde, valorTda, valorReal, tiposAdicional) {
   if (Object.hasOwn(camposNota, coluna)) return grupo.notas.map(camposNota[coluna]).map(String);
-  if (coluna === 'cte') return [grupo.cte ? String(grupo.cte.NUM_CTE || '—') : 'Sem CT-e emitido vinculado'];
-  if (coluna === 'real') return [moeda(grupo.cte?.FRETE_CTE_TOTAL)];
+  if (coluna === 'cte') return [grupo.cte ? String(grupo.cte.NUM_CTE || '—')
+    : grupo.notas.some((nota) => nota.adicionais?.length) ? 'Somente CT-e adicional' : 'Sem CT-e emitido vinculado'];
+  if (coluna === 'cteAdicional') return grupo.notas.flatMap((nota) => nota.adicionais?.length
+    ? nota.adicionais.flatMap(tiposAdicional) : ['—']);
+  if (coluna === 'real') return [moeda(valorReal(grupo))];
   if (coluna === 'tde') return [moeda(valorTde(grupo))];
   if (coluna === 'tda') return [moeda(valorTda(grupo))];
   const nota = consolidar(grupo);
