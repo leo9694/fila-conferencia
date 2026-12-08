@@ -43,7 +43,10 @@ test('lote ignora entregues e expirados, processa chave uma vez e para ao recebe
       [entregue, { status: 'ENTREGUE' }], [expirado, { expiradoEm: '2026-12-04' }]
     ]) },
     listar: async () => notas, habilitado: true, pausa: async () => {},
-    consultar: async (nf) => {
+    agora: () => new Date('2026-12-08T14:00:00Z'),
+    consultar: async (nf, dataNota, diaReferencia) => {
+      assert.equal(dataNota, '2026-12-07');
+      assert.equal(diaReferencia, '2026-12-08');
       consultas.push(nf);
       return { resultadoUltimaConsulta: nf === bloqueado ? 'HTTP_429' : 'OK' };
     }

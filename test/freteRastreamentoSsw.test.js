@@ -38,6 +38,16 @@ test('HTML alterado e ausência de rastreio retornam diagnóstico sem entrega', 
   assert.equal(extrairOcorrencias('<div>Nenhum servidor disponível</div>').resultado, 'FORMATO_ALTERADO');
 });
 
+test('POST DANFE reconhece o aviso Documento não localizado da SSW como ausência de rastreio', async () => {
+  const provedor = criarProvedorSsw({ homologado: true, campoChave: 'danfe', converterData,
+    transporte: async (requisicao) => {
+      assert.equal(requisicao.method, 'POST');
+      return { status: 200, data: '<form><input name="danfe"><div id="erro">Documento n&atilde;o localizado.</div></form>' };
+    }
+  });
+  assert.deepEqual(await provedor.consultar(chaveNfe), { resultado: 'SEM_RASTREIO' });
+});
+
 test('sem homologação não executa transporte nem tenta contornar bloqueio', async () => {
   const p = criarProvedorSsw({ transporte() { assert.fail('Não pode consultar'); } });
   assert.equal(p.homologado, false); assert.equal((await p.consultar('qualquer')).resultado, 'DESATIVADO');

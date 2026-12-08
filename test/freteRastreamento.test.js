@@ -174,6 +174,13 @@ test('ausência em nota recente ou com exatamente um mês permite consultar nova
   assert.equal(statusGrade(aplicarResultado(null, { resultado: 'HTTP_403' }, agora().toISOString(), '2026-09-01')), 'NAO_GERADO');
 });
 
+test('usa o dia de início do lote mesmo quando a resposta chega no dia seguinte em Cuiabá', () => {
+  const sem = { resultado: 'SEM_RASTREIO' };
+  const depoisDaMeiaNoite = '2026-12-09T04:01:00Z';
+  assert.equal(statusGrade(aplicarResultado(null, sem, depoisDaMeiaNoite, '2026-11-08', '2026-12-08')), 'NAO_GERADO');
+  assert.equal(statusGrade(aplicarResultado(null, sem, depoisDaMeiaNoite, '2026-11-07', '2026-12-08')), 'EXPIRADO');
+});
+
 test('falha temporária mantém histórico e pode ser seguida de entrega definitiva', async (t) => {
   const respostas = [
     { resultado: 'OK', ocorrencias: [{ tipo: 'MOVIMENTACAO', titulo: 'EM TRANSITO' }] },

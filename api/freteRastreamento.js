@@ -38,11 +38,11 @@ function podeConsultar(registro, agora) {
     !(agora.getTime() - Date.parse(registro?.ultimaConsultaEm) < 300_000);
 }
 
-function aplicarResultado(anterior, resultado, consultadoEm, dataNota) {
+function aplicarResultado(anterior, resultado, consultadoEm, dataNota, diaReferencia = diaCuiaba(new Date(consultadoEm))) {
   const novo = { ...pendente(), ...anterior, ultimaConsultaEm: consultadoEm,
     resultadoUltimaConsulta: resultado.resultado, provedor: resultado.provedor || anterior?.provedor || null };
   if (resultado.resultado === 'SEM_RASTREIO' && novo.status !== 'ENTREGUE' &&
-      dataValida(dataNota) && dataNota < corteMes(diaCuiaba(new Date(consultadoEm)))) {
+      dataValida(dataNota) && dataNota < corteMes(diaReferencia)) {
     novo.expiradoEm ||= consultadoEm;
   }
   if (dataValida(resultado.previsaoEntrega)) novo.previsaoEntrega = resultado.previsaoEntrega;
@@ -70,7 +70,7 @@ function aplicarResultado(anterior, resultado, consultadoEm, dataNota) {
 }
 
 function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
-  async function consultar(chave, dataNota) {
+  async function consultar(chave, dataNota, diaReferencia = diaCuiaba(agora())) {
     if (!chaveValida(chave)) throw new Error('RASTREAMENTO_CHAVE_INVALIDA');
     const salvo = await store.lerRegistro(chave);
     if (encerrado(salvo)) return salvo;
@@ -89,7 +89,7 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
     const finalizar = (atual, resultado) => {
       if (atual?.consultaId !== consultaId) return undefined;
       const { consultaId: id, consultaAte, consultando, ...registro } = atual;
-      return resultado ? aplicarResultado(registro, { ...resultado, provedor: provedor.id }, agora().toISOString(), dataNota) : registro;
+      return resultado ? aplicarResultado(registro, { ...resultado, provedor: provedor.id }, agora().toISOString(), dataNota, diaReferencia) : registro;
     };
     try {
       let resultado;

@@ -20,7 +20,7 @@ function criarRastreamentoLote({ store, consultar, listar, habilitado, agora = (
   let timer = null;
   let encerrando = false;
 
-  async function executar(lote, filtros, horario) {
+  async function executar(lote, filtros, horario, diaReferencia) {
     try {
       const adquirido = await store.comLote(async () => {
         if (horario) {
@@ -43,7 +43,7 @@ function criarRastreamentoLote({ store, consultar, listar, habilitado, agora = (
           if (podeConsultar(salvos.get(chave), agora())) {
             if (lote.consultadas) await pausa(1500);
             if (encerrando) { lote.estado = 'INTERROMPIDO'; return true; }
-            const r = await consultar(chave, registros[0].DATA_RASTREIO);
+            const r = await consultar(chave, registros[0].DATA_RASTREIO, diaReferencia);
             lote.consultadas++;
             const resultado = r?.resultadoUltimaConsulta;
             if (resultado && !['OK', 'SEM_RASTREIO'].includes(resultado)) lote.falhas++;
@@ -80,7 +80,7 @@ function criarRastreamentoLote({ store, consultar, listar, habilitado, agora = (
     ativo = lote;
     trabalhos.set(lote.id, lote);
     if (trabalhos.size > 20) trabalhos.delete(trabalhos.keys().next().value);
-    void executar(lote, filtros, horario);
+    void executar(lote, filtros, horario, diaCuiaba(agora()));
     return { ...lote };
   }
 

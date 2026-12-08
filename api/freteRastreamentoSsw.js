@@ -4,7 +4,8 @@ const normalizar = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toU
 const semRastreio = (html) => {
   const mensagem = normalizar(texto(String(html))
     .replace(/&([aeiou])(?:acute|circ|grave|tilde|uml);/gi, '$1').replace(/&ccedil;/gi, 'c'));
-  return /\b(?:NENHUM(?:A)? (?:RASTREAMENTO|OCORRENCIA|INFORMACAO DE RASTREAMENTO) (?:FOI )?(?:ENCONTRAD[OA]|DISPONIVEL)|NAO (?:HA|EXISTEM) (?:MAIS )?(?:DADOS|INFORMACOES|OCORRENCIAS) (?:DISPONIVEIS )?(?:DE|DO|PARA O) RASTREAMENTO|NAO FORAM ENCONTRAD[OA]S (?:DADOS|INFORMACOES|OCORRENCIAS) (?:DE|DO|PARA O) RASTREAMENTO)\b/.test(mensagem);
+  return /\bDOCUMENTO NAO LOCALIZADO\b/.test(mensagem) ||
+    /\b(?:NENHUM(?:A)? (?:RASTREAMENTO|OCORRENCIA|INFORMACAO DE RASTREAMENTO) (?:FOI )?(?:ENCONTRAD[OA]|DISPONIVEL)|NAO (?:HA|EXISTEM) (?:MAIS )?(?:DADOS|INFORMACOES|OCORRENCIAS) (?:DISPONIVEIS )?(?:DE|DO|PARA O) RASTREAMENTO|NAO FORAM ENCONTRAD[OA]S (?:DADOS|INFORMACOES|OCORRENCIAS) (?:DE|DO|PARA O) RASTREAMENTO)\b/.test(mensagem);
 };
 function texto(html) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
