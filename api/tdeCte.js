@@ -39,4 +39,43 @@ async function consultarTdePorCte(fretes, executarConsulta) {
   return new Map([...taxas].filter(([, valor]) => valor.tde != null).map(([chave, valor]) => [chave, valor.tde]));
 }
 
-module.exports = { consultarTdePorCte, consultarTaxasPorCte };
+function classificarObservacaoCte(observacao) {
+  const texto = String(observacao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/\s+/g, ' ').trim();
+  const devolucao = /^(?:DEVOLUCAO\b|RETORNO DE MERCADORIA\b)|\b(?:GERAD[OA]|EMITID[OA])\s+(?:COMO|PARA(?: A)?|POR)\s+DEVOLUCAO\b|\b(?:FRETE|CT-?E|CTRC|MOTIVO)\s*[: -]*(?:DE\s+)?DEVOLUCAO\b|\bREFERENTE A DEVOLUCAO\b/.test(texto);
+  const taxa = (sigla, nome) => new RegExp(
+    `(?:^|[;:.-]\\s*|\\b(?:COBRANCA|TAXA|REFERENTE|COMPLEMENTO)\\s+(?:DE|DA|A|AO)\\s+)(?:${sigla.split('').join('[. -]*')}\\b|${nome}\\b)`
+  ).test(texto);
+  return { devolucao, tde: taxa('TDE', 'DIFICULDADE (?:DE )?ENTREGA'), tda: taxa('TDA', 'DIFICULDADE (?:DE )?ACESSO') };
+}
+
+async function consultarObservacoesPorCte(chavesCte, executarConsulta) {
+  const chaves = [...new Set(chavesCte)].filter((chave) => /^\d{44}$/.test(chave));
+  const observacoes = new Map();
+  for (let i = 0; i < chaves.length; i += 500) {
+    const lote = chaves.slice(i, i + 500);
+    const linhas = await executarConsulta(`WITH OBS_CTE AS (
+      SELECT IX.CHAVEACESSO, IX.XML,
+        ROW_NUMBER() OVER(PARTITION BY IX.CHAVEACESSO
+          ORDER BY CASE WHEN IX.STATUS=2 THEN 0 ELSE 1 END, IX.NUARQUIVO DESC) RN
+      FROM TGFIXN IX WHERE IX.TIPO='C' AND IX.XML IS NOT NULL
+        AND IX.CHAVEACESSO IN (${lote.map((chave) => `'${chave}'`).join(',')})
+    )
+    SELECT C.CHAVEACESSO,X.OBS,X.OBS_COMPLEMENTAR,X.NATUREZA
+    FROM OBS_CTE C, XMLTABLE('(/*:cteProc/*:CTe | /*:CTe)/*:infCte'
+      PASSING XMLTYPE(C.XML)
+      COLUMNS OBS VARCHAR2(4000) PATH '*:compl/*:xObs',
+        OBS_COMPLEMENTAR VARCHAR2(4000) PATH 'substring(string-join(*:compl/*:ObsCont/*:xTexto/text(), " "), 1, 4000)',
+        NATUREZA VARCHAR2(120) PATH '*:ide/*:natOp') X
+    WHERE C.RN=1`);
+    for (const linha of linhas) {
+      const textos = [linha.OBS, linha.OBS_COMPLEMENTAR, linha.NATUREZA].map(classificarObservacaoCte);
+      observacoes.set(linha.CHAVEACESSO, {
+        devolucao: textos.some((t) => t.devolucao), tde: textos.some((t) => t.tde), tda: textos.some((t) => t.tda)
+      });
+    }
+  }
+  return observacoes;
+}
+
+module.exports = { consultarTdePorCte, consultarTaxasPorCte, consultarObservacoesPorCte, classificarObservacaoCte };

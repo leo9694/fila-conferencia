@@ -1,6 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const { lerColunas, valoresColuna, compararColuna, simuladas } = require('./analiseFreteColunas');
-const { consultarTaxasPorCte } = require('./tdeCte');
+const { consultarTaxasPorCte, consultarObservacoesPorCte } = require('./tdeCte');
 const { resumirCtes } = require('./analiseFreteGraficos');
 const caches = new WeakMap();
 const TAMANHO_PAGINA = 30;
@@ -86,7 +86,7 @@ async function incluirComplementares(registros, executeQuery) {
   }
 }
 
-function agrupar(registros) {
+function agrupar(registros, observacoes = new Map()) {
   const porNota = new Map();
   for (const r of registros) {
     const id = Number(r.NUNOTA);
@@ -98,11 +98,11 @@ function agrupar(registros) {
   for (const { nota, ctes } of porNota.values()) {
     const documentos = [...ctes.values()].sort((a, b) => String(a.EMISSAO_CTE || '').localeCompare(String(b.EMISSAO_CTE || ''))
       || String(a.CHAVEACESSO).localeCompare(String(b.CHAVEACESSO)));
-    const principal = documentos.find((cte) => Number(cte.TIPOCTE) !== 1) || null;
+    const principal = documentos.find((cte) => Number(cte.TIPOCTE) !== 1 && !observacoes.get(cte.CHAVEACESSO)?.devolucao) || null;
     const adicionais = documentos.filter((cte) => cte !== principal);
     for (const cte of adicionais) chavesAdicionais.add(cte.CHAVEACESSO);
     const chave = principal?.CHAVEACESSO || `nota:${nota.NUNOTA}`;
-    if (!grupos.has(chave)) grupos.set(chave, { chave, cte: principal, notas: [] });
+    if (!grupos.has(chave)) grupos.set(chave, { chave, cte: principal, notas: [], observacoes });
     grupos.get(chave).notas.push({ ...(principal || nota), adicionais });
   }
   return [...grupos.values()].map((g) => ({ ...g, ratearPrincipal: chavesAdicionais.has(g.cte?.CHAVEACESSO) }));
@@ -134,20 +134,25 @@ function valorDocumento(doc, valor) {
 }
 
 function valorReal(grupo) {
-  const valores = documentosGrupo(grupo).map((doc) => valorDocumento(doc, doc.cte.FRETE_CTE_TOTAL));
+  const valores = documentosFrete(grupo).map((doc) => valorDocumento(doc, doc.cte.FRETE_CTE_TOTAL));
   return valores.length && valores.every((v) => v != null)
     ? valores.reduce((s, v) => s + centavos(v), 0) / 100 : null;
 }
 
-function tiposAdicional(taxas) {
+function documentosFrete(grupo) {
+  return documentosGrupo(grupo).filter(({ cte }) => !grupo.observacoes?.get(cte.CHAVEACESSO)?.devolucao);
+}
+
+function tiposAdicional(taxas, observacao) {
+  if (observacao?.devolucao) return ['DEVOLUÇÃO'];
   const tipos = [];
-  if (taxas?.tde > 0) tipos.push('TDE');
-  if (taxas?.tda > 0) tipos.push('TDA');
+  if (taxas?.tde > 0 || observacao?.tde) tipos.push('TDE');
+  if (taxas?.tda > 0 || observacao?.tda) tipos.push('TDA');
   return tipos.length ? tipos : ['OUTROS'];
 }
 
 function taxaConsolidada(grupo, taxas, tipo) {
-  const total = documentosGrupo(grupo).reduce((s, doc) =>
+  const total = documentosFrete(grupo).reduce((s, doc) =>
     s + (centavos(valorDocumento(doc, taxas.get(doc.cte.CHAVEACESSO)?.[tipo])) || 0), 0);
   return total > 0 ? total / 100 : null;
 }
@@ -155,7 +160,7 @@ function taxaConsolidada(grupo, taxas, tipo) {
 function graficosPorDocumento(grupos, taxas) {
   const docs = new Map();
   for (const grupo of grupos) {
-    const documentos = documentosGrupo(grupo);
+    const documentos = documentosFrete(grupo);
     if (!documentos.length) {
       docs.set(grupo.chave, { cte: null, notas: grupo.notas });
       continue;
@@ -251,14 +256,27 @@ async function carregarSimulacoes(grupos, cache, executeQuery, sqlSimulacoes) {
 }
 
 async function carregarTde(grupos, cache, executeQuery) {
-  const chaves = [...new Set(grupos.flatMap((grupo) => documentosGrupo(grupo).map(({ cte }) => cte.CHAVEACESSO))
-    .filter((chave) => /^\d{44}$/.test(chave) && !cache.has(chave)))];
+  const faltantes = new Map();
+  for (const grupo of grupos) {
+    for (const { cte } of documentosFrete(grupo)) {
+      if (/^\d{44}$/.test(cte.CHAVEACESSO) && !cache.has(cte.CHAVEACESSO)) {
+        faltantes.set(cte.CHAVEACESSO, { cte, obs: grupo.observacoes?.get(cte.CHAVEACESSO) });
+      }
+    }
+  }
+  const chaves = [...faltantes.keys()];
   for (let i = 0; i < chaves.length; i += 500) {
     const lote = chaves.slice(i, i + 500);
     const valores = await consultarTaxasPorCte(lote.map((CHAVEACESSO) => ({ CHAVEACESSO })), executeQuery);
     for (const chave of lote) {
-      const taxas = valores.get(chave);
-      cache.set(chave, { tde: taxas?.tde > 0 ? taxas.tde / 100 : null, tda: taxas?.tda > 0 ? taxas.tda / 100 : null,
+      const { cte, obs } = faltantes.get(chave);
+      const taxas = { ...valores.get(chave) };
+      // Sem uma taxa discriminada, o valor integral só é atribuível quando a observação identifica uma única taxa.
+      if (obs && obs.tde !== obs.tda && !(taxas.tde > 0 || taxas.tda > 0)) {
+        const tipo = obs.tde ? 'tde' : 'tda';
+        taxas[tipo] = centavos(cte.FRETE_CTE_TOTAL);
+      }
+      cache.set(chave, { tde: taxas.tde > 0 ? taxas.tde / 100 : null, tda: taxas.tda > 0 ? taxas.tda / 100 : null,
         tdeDisponivel: taxas?.tde != null, tdaDisponivel: taxas?.tda != null });
     }
   }
@@ -285,7 +303,11 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
         if (lote.length < 1000) break;
       }
       await incluirComplementares(registros, executeQuery);
-      return agrupar(registros);
+      const grupos = agrupar(registros);
+      const adicionais = grupos.flatMap((grupo) => grupo.notas.flatMap((nota) =>
+        nota.adicionais.map((cte) => cte.CHAVEACESSO)));
+      entrada.observacoes = await consultarObservacoesPorCte(adicionais, executeQuery);
+      return entrada.observacoes.size ? agrupar(registros, entrada.observacoes) : grupos;
     })();
     if (cache.size >= 8) cache.delete(cache.keys().next().value);
     cache.set(chave,entrada);
@@ -301,7 +323,7 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
   const usados = opcoes ? [opcoes] : [...filtros.map(([coluna]) => coluna), ordem?.coluna];
   const valorTde = (grupo) => taxaConsolidada(grupo, entrada.tdes, 'tde');
   const valorTda = (grupo) => taxaConsolidada(grupo, entrada.tdes, 'tda');
-  const tipos = (cte) => tiposAdicional(entrada.tdes.get(cte.CHAVEACESSO));
+  const tipos = (cte) => tiposAdicional(entrada.tdes.get(cte.CHAVEACESSO), entrada.observacoes.get(cte.CHAVEACESSO));
   if (usados.some((coluna) => ['tde', 'tda', 'cteAdicional'].includes(coluna))) await carregarTde(base, entrada.tdes, executeQuery);
   if (usados.some((coluna) => simuladas.has(coluna))) {
     await carregarSimulacoes(base, entrada.simulacoes, executeQuery, sqlSimulacoes);
