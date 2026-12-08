@@ -19,10 +19,13 @@ function extrairDocumentId(html) {
   if (inputs.length !== 1) return null;
   try {
     const parametros = new URLSearchParams(decodeURIComponent(atributo(inputs[0], 'value')).replace(/\+/g, '%2B'));
-    if ([...parametros.keys()].some(k => !['id', 'md'].includes(k))) return null;
+    if ([...parametros.keys()].some(k => !['id', 'md', 'hs'].includes(k))) return null;
     for (const nome of ['id', 'md']) {
       if (parametros.getAll(nome).length !== 1 || !/^[a-zA-Z0-9_./+=-]{1,256}$/.test(parametros.get(nome) || '')) return null;
     }
+    // A SSW pode incluir hs no DOCUMENTID retornado pela consulta DANFE.
+    const hs = parametros.getAll('hs');
+    if (hs.length > 1 || (hs.length === 1 && !/^[a-f0-9]{64}$/i.test(hs[0]))) return null;
     const url = new URL('/2/SSWDetalhado', origem);
     url.search = parametros.toString();
     return url.href;

@@ -109,6 +109,23 @@ test('HTML atual aceita lista de classes e ignora espaçadores, com previsão em
   assert.equal(converterDataSsw('31/02/26 25:00'), null);
 });
 
+test('fluxo DANFE preserva hs da SSW e rejeita valores inválidos ou duplicados', async () => {
+  const hs = 'a1'.repeat(32);
+  const documentIdComHs = `<input id=DOCUMENTID value="id%3Dabc123%26md%3Dxyz456%26hs%3D${hs}">`;
+  const chamadas = [];
+  const p = criarProvedorSsw({ homologado: true, campoChave: 'danfe', converterData: converterDataSsw, transporte: async req => {
+    chamadas.push(req);
+    return req.method === 'POST' ? { status: 200, data: documentIdComHs }
+      : { status: 200, data: '<span>N Fiscal:</span><span>1</span>' + atual('MERCADORIA ENTREGUE') };
+  } });
+  const resultado = await p.consultar(chaveNfe);
+  assert.equal(resultado.resultado, 'OK');
+  assert.equal(resultado.ocorrencias[0].confirmada, true);
+  assert.equal(chamadas[1].url, `https://ssw.inf.br/2/SSWDetalhado?id=abc123&md=xyz456&hs=${hs}`);
+  assert.equal(extrairDocumentId(`<input id=DOCUMENTID value="id=x&md=y&hs=${hs}&hs=${hs}">`), null);
+  assert.equal(extrairDocumentId('<input id=DOCUMENTID value="id=x&md=y&hs=abc">'), null);
+});
+
 test('fluxo DANFE correlaciona DOCUMENTID com número fiscal sem exigir chave completa no detalhe', async () => {
   const chamadas = [];
   const p = criarProvedorSsw({ homologado: true, campoChave: 'danfe', converterData: converterDataSsw, transporte: async req => {
