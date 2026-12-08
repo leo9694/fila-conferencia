@@ -230,8 +230,11 @@
       simulacao.appendChild(aviso);
     }
     corpo.appendChild(simulacao);
-    const documentosCte = [...grupo.ctes, ...(nota.adicionais || [])];
-    for (const cte of documentosCte) {
+    const adicionais = nota.adicionais || [];
+    const colunasAdicionais = document.createElement('div');
+    colunasAdicionais.className = 'analise-frete-ctes-adicionais';
+    for (const cte of [...grupo.ctes, ...adicionais]) {
+      const adicional = cte.tipos?.length > 0;
       const importado = Number(cte.STATUS_IMPORTACAO) === 2;
       const tituloCte = `CT-e ${cte.NUM_CTE || '—'}${cte.tipos?.length ? ` · ${cte.tipos.join(' / ')}` : ''}`;
       const secao = secaoDetalhes(tituloCte, [
@@ -245,14 +248,20 @@
       const chave = String(cte.CHAVEACESSO || '');
       const acoes = document.createElement('div');
       acoes.className = 'analise-frete-acoes-documentos';
-      acoes.appendChild(statusCte);
+      if (!adicional) acoes.appendChild(statusCte);
       if (/^\d{44}$/.test(chave)) {
         acoes.appendChild(linkDocumento('Abrir CT-e', `/api/transporte/analise-frete/ctes/${chave}/visualizar`));
       }
       secao.firstElementChild.appendChild(acoes);
-      corpo.appendChild(secao);
+      if (adicional) {
+        secao.firstElementChild.appendChild(statusCte);
+        colunasAdicionais.appendChild(secao);
+      } else {
+        corpo.appendChild(secao);
+      }
     }
-    if (!documentosCte.length) {
+    if (colunasAdicionais.children.length) corpo.appendChild(colunasAdicionais);
+    if (!grupo.ctes.length && !adicionais.length) {
       const aviso = document.createElement('p');
       aviso.className = 'analise-frete-detalhes-aviso';
       aviso.textContent = 'Sem CT-e vinculado';

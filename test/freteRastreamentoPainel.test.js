@@ -92,6 +92,27 @@ test('painel agrupa simulações e mantém ações junto dos documentos correspo
   assert.match(documento.firstElementChild.children[1].children[1].href, /ctes\/1{44}\/visualizar/);
 });
 
+test('painel põe os adicionais em colunas com o link do próprio CT-e no topo', async () => {
+  const { api, elementos } = ambiente(async () => ({ ok: true, json: async () => ({ status: 'PENDENTE' }) }));
+  const adicionais = ['TDE', 'TDA'].map((tipo, i) => ({
+    NUM_CTE: 601 + i, CHAVEACESSO: String(2 + i).repeat(44), tipos: [tipo], FRETE_CTE_TOTAL: 200 + i
+  }));
+  api.abrirDetalhesNota({ ...nota, adicionais }, {
+    ...grupo, ctes: [{ NUM_CTE: 600, CHAVEACESSO: '1'.repeat(44) }]
+  });
+  await aguardar();
+  const [, , , principal, colunas] = elementos.get('analise-frete-detalhes-corpo').children;
+  assert.match(principal.firstElementChild.textContent, /CT-e 600/);
+  assert.equal(colunas.className, 'analise-frete-ctes-adicionais');
+  assert.equal(colunas.children.length, 2);
+  for (const [i, card] of colunas.children.entries()) {
+    const [titulo, acoes] = card.firstElementChild.children;
+    assert.equal(titulo.textContent, `CT-e ${adicionais[i].NUM_CTE} · ${adicionais[i].tipos[0]}`);
+    assert.equal(acoes.children[0].href, `/api/transporte/analise-frete/ctes/${adicionais[i].CHAVEACESSO}/visualizar`);
+    assert.equal(acoes.children[0].target, '_blank');
+  }
+});
+
 test('documentos fiscais abrem em nova aba usando a nota clicada e bonificação só oferece o DANFE', async () => {
   const { api, elementos } = ambiente(async () => ({ ok: true, json: async () => ({ status: 'PENDENTE' }) }));
   const lerLinks = () => elementos.get('analise-frete-detalhes-corpo').firstElementChild.children[1].children

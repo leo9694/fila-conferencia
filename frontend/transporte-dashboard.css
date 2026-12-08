@@ -514,6 +514,19 @@ button.frete-status-entrega:disabled { cursor: wait; }
 }
 #analise-frete-detalhes-corpo .analise-frete-detalhes-transporte dl > div:nth-child(2) { grid-column: span 2; }
 #analise-frete-detalhes-corpo .analise-frete-detalhes-cte dl { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+#analise-frete-detalhes-corpo .analise-frete-ctes-adicionais {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+#analise-frete-detalhes-corpo .analise-frete-ctes-adicionais section > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 8px;
+}
+#analise-frete-detalhes-corpo .analise-frete-ctes-adicionais h3 { overflow-wrap: anywhere; }
+#analise-frete-detalhes-corpo .analise-frete-ctes-adicionais .analise-frete-detalhes-status { grid-column: 1 / -1; justify-self: start; }
 #analise-frete-detalhes-corpo .analise-frete-acoes-documentos { align-items: center; gap: 8px; }
 #analise-frete-detalhes-corpo .analise-frete-documentos-nota { margin-top: 8px; }
 #analise-frete-detalhes-dialogo > header button,
