@@ -25,6 +25,30 @@ function ambiente(fetch) {
   return { api, elementos, historico: () => document.body.children[0], faixa: () => document.getElementById('analise-frete-detalhes-entrega') };
 }
 const nota = { NUMNOTA: 123, NUNOTA: 456, CODTIPOPER: 35, DATA_PEDIDO: '2026-11-23', CODPARC: 1, CLIENTE: 'Cliente', VLRNOTA: 100, PESO: 1, QTDVOL: 1 };
+
+test('painel da definição carrega o histórico salvo e só atualiza após o clique', async () => {
+  const chamadas = [];
+  const { api, historico } = ambiente(async (url, opcoes) => {
+    chamadas.push([url, opcoes.method]);
+    return { ok: true, json: async () => opcoes.method === 'GET'
+      ? { statusRastreio: 'EM_ANDAMENTO', ocorrencias: [{ titulo: 'Em rota' }] }
+      : { statusRastreio: 'ENTREGUE', disponibilidade: 'CONFIRMADO', ocorrencias: [{ titulo: 'Entrega confirmada' }] } };
+  });
+  const status = [];
+  await api.abrirHistoricoEntrega(nota, null, { somenteSalvo: true, aoAtualizar: (r) => status.push(r.statusRastreio) });
+  const [atualizar, fechar] = historico().firstElementChild.children[1].children;
+  assert.equal(fechar.textContent, 'Fechar');
+  assert.equal(atualizar.textContent, 'Atualizar rastreio');
+  assert.equal(atualizar.hidden, false);
+  assert.deepEqual(chamadas.map(([, metodo]) => metodo), ['GET']);
+  assert.match(historico().textContent, /Em andamento.*Em rota/);
+  await atualizar.click();
+  assert.deepEqual(chamadas.map(([, metodo]) => metodo), ['GET', 'POST']);
+  assert.ok(chamadas.every(([url]) => url.endsWith('/456/rastreamento')));
+  assert.deepEqual(status, ['EM_ANDAMENTO', 'ENTREGUE']);
+  assert.equal(atualizar.disabled, true);
+  assert.match(historico().textContent, /Entregue.*Entrega confirmada/);
+});
 const grupo = { ...nota, ctes: [], simulacoes: [] };
 const aguardar = () => new Promise(r => setImmediate(r));
 

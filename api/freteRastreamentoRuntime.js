@@ -29,8 +29,8 @@ async function consultarStatusGrade(chaves) {
   const salvos = await store.lerRegistros(validas);
   return new Map(validas.map((chave) => [chave, statusGrade(salvos.get(chave))]));
 }
-async function consultarRastreamentoNota(nunota) {
-  return rastreamentoFrete.consultarNota(nunota, executeQuery);
+async function consultarRastreamentoNota(nunota, opcoes) {
+  return rastreamentoFrete.consultarNota(nunota, executeQuery, opcoes);
 }
 module.exports = { rastreamentoFrete, consultarRastreamentoNota, criarProvedorRuntime, loteRastreamento, consultarStatusGrade,
   migrarRastreamento: () => store.migrar(), fecharArmazenamento: () => store.fechar?.() };

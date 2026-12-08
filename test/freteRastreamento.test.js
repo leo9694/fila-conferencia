@@ -71,6 +71,18 @@ test('nota sem NF-e válida fica pendente e nota inexistente retorna 404', async
   await assert.rejects(servico.consultarNota(1, async () => []), { statusCode: 404 });
 });
 
+test('consulta somente o rastreamento salvo ao abrir o painel da definição', async (t) => {
+  const { store, servico } = await ambiente(t, {
+    homologado: true, consultar() { assert.fail('A leitura do histórico salvo não consulta a SSW'); }
+  });
+  await store.alterarRegistro(chave, () => ({ status: 'PENDENTE', ocorrencias: [{ titulo: 'Em rota' }] }));
+  const resultado = await servico.consultarNota(123, async () => [{ CHAVENFE: chave }], { somenteSalvo: true });
+  assert.equal(resultado.statusRastreio, 'EM_ANDAMENTO');
+  assert.equal(resultado.ocorrencias[0].titulo, 'Em rota');
+  assert.equal(resultado.disponibilidade, 'ATIVO');
+  assert(!JSON.stringify(resultado).includes(chave));
+});
+
 test('deduplica consultas entre instâncias e reutiliza resultado por cinco minutos', async (t) => {
   let concluir; let chamadas = 0;
   const provedor = { id: 'ssw', homologado: true, consultar() { chamadas++; return new Promise(r => { concluir = r; }); } };

@@ -102,7 +102,7 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
       throw erro;
     }
   }
-  async function consultarNota(id, executeQuery) {
+  async function consultarNota(id, executeQuery, { somenteSalvo = false } = {}) {
     const nunota = Number(id);
     if (!Number.isSafeInteger(nunota) || nunota <= 0) throw Object.assign(new Error('Nota inválida.'), { statusCode: 400 });
     const rows = await executeQuery(`SELECT N.CHAVENFE,TO_CHAR(C.DTNEG,'YYYY-MM-DD') DATA_RASTREIO
@@ -110,9 +110,10 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
       WHERE C.NUNOTA=${nunota} AND C.TIPMOV='V' AND C.CODTIPOPER IN (10,35)`);
     if (!rows.length) throw Object.assign(new Error('Nota não encontrada.'), { statusCode: 404 });
     const chave = rows[0].CHAVENFE;
-    if (!chaveValida(chave)) return { ...pendente(), disponibilidade: 'SEM_CHAVE' };
-    const r = await consultar(chave, rows[0].DATA_RASTREIO) || pendente();
+    if (!chaveValida(chave)) return { ...pendente(), statusRastreio: 'NAO_GERADO', disponibilidade: 'SEM_CHAVE' };
+    const r = (somenteSalvo ? await store.lerRegistro(chave) : await consultar(chave, rows[0].DATA_RASTREIO)) || pendente();
     return { status: r.status, confirmadoEm: r.confirmadoEm, ultimaConsultaEm: r.ultimaConsultaEm,
+      statusRastreio: statusGrade(r),
       resultadoUltimaConsulta: r.resultadoUltimaConsulta, previsaoEntrega: r.previsaoEntrega,
       ultimaOcorrencia: r.ultimaOcorrencia || null,
       ocorrencias: r.ocorrencias || (encerrado(r) ? [] : null),

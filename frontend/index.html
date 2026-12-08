@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/home-dashboard.css?v=20261127-imprimir-no-topo">
   <link rel="stylesheet" href="/vendas-dashboard.css?v=20260803-1">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261208-rastreio-grade">
+  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261208-rastreio-nota">
   <link rel="stylesheet" href="/chat.css?v=20261117-leitura-manual">
   <link rel="stylesheet" href="/chat-theme.css?v=20261002-3">
   <link rel="stylesheet" href="/rastreio-produto.css?v=20261005-5">
@@ -13077,7 +13077,10 @@
             <p id="definicao-frete-cliente"></p>
             <p id="definicao-frete-transportadora-carga" hidden></p>
           </div>
-          <form method="dialog"><button type="submit">Fechar</button></form>
+          <form method="dialog" class="frete-entrega-acoes">
+            <button type="button" class="analise-frete-download" id="definicao-frete-rastreio-nota" aria-haspopup="dialog">Rastreio</button>
+            <button type="submit">Fechar</button>
+          </form>
         </header>
         <section aria-labelledby="definicao-frete-sugestoes-titulo">
           <header><h3 id="definicao-frete-sugestoes-titulo">Sugestões de frete</h3></header>
@@ -13961,12 +13964,12 @@
   <script src="asyncRefresh.js?v=20260601-2"></script>
   <script src="vendas-dashboard.js?v=20260820-1"></script>
   <script src="/vendor/leaflet/leaflet.js"></script>
-  <script src="definicao-frete.js?v=20261208-rastreio-grade"></script>
+  <script src="definicao-frete.js?v=20261208-rastreio-nota"></script>
   <script src="transporte-dashboard.js?v=20261116-acesso-frete"></script>
   <script src="consulta-tabela.js?v=20261103-filtro-numerico"></script>
   <script src="email-frete-automacao.js?v=20261117-8"></script>
   <script src="analise-frete-graficos.js?v=20261203-pizzas-frete"></script>
-  <script src="analise-frete.js?v=20261208-rastreio-banco"></script>
+  <script src="analise-frete.js?v=20261208-rastreio-nota"></script>
   <script src="chat-core.js?v=20261022-navegacao-1"></script>
   <script src="whatsapp-call-core.js?v=20260909-1"></script>
   <script src="whatsapp-call.js?v=20261008-rollback-1"></script>

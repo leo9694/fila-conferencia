@@ -326,13 +326,15 @@
   let corpoEntrega = null;
   let tituloEntrega = null;
   let consultaHistorico = null;
+  let botaoAtualizarEntrega = null;
+  let atualizarEntrega = null;
   const dataHoraEntrega = (valor) => valor && Number.isFinite(Date.parse(valor))
     ? new Date(valor).toLocaleString('pt-BR') : '—';
 
-  function renderHistoricoEntrega(nota, r = {}, carregando = false) {
+  function renderHistoricoEntrega(nota, r = {}, carregando = false, status = null) {
     tituloEntrega.textContent = `Entrega da nota ${nota.NUMNOTA || '—'}`;
     const dados = secaoDetalhes(null, [
-      ['Status', r.status === 'ENTREGUE' ? 'ENTREGUE' : 'PENDENTE'],
+      ['Status', status || (r.status === 'ENTREGUE' ? 'ENTREGUE' : 'PENDENTE')],
       ['Entrega confirmada', dataHoraEntrega(r.confirmadoEm)], ['Previsão de entrega', dataBr(r.previsaoEntrega)],
       ['Cliente', `${nota.CODPARC || '—'} - ${nota.CLIENTE || '—'}`],
       ['Destino', nota.CIDADE || '—'], ['Transportadora', nota.TRANSPORTADORA || '—'],
@@ -390,7 +392,7 @@
     corpoEntrega.appendChild(lista);
   }
 
-  async function abrirHistoricoEntrega(nota, dadosIniciais) {
+  async function abrirHistoricoEntrega(nota, dadosIniciais, { somenteSalvo = false, aoAtualizar } = {}) {
     if (consultaHistorico) consultaHistorico.abort();
     const controller = new AbortController();
     consultaHistorico = controller;
@@ -401,31 +403,81 @@
       const header = document.createElement('header');
       tituloEntrega = document.createElement('h2'); tituloEntrega.id = 'frete-entrega-titulo';
       const form = document.createElement('form'); form.method = 'dialog';
+      botaoAtualizarEntrega = document.createElement('button');
+      botaoAtualizarEntrega.type = 'button';
+      botaoAtualizarEntrega.className = 'analise-frete-download';
+      botaoAtualizarEntrega.textContent = 'Atualizar rastreio';
+      botaoAtualizarEntrega.addEventListener('click', () => atualizarEntrega?.());
       const fechar = document.createElement('button'); fechar.type = 'submit'; fechar.className = 'btn-back'; fechar.textContent = 'Fechar';
-      form.appendChild(fechar); header.append(tituloEntrega, form);
+      form.append(botaoAtualizarEntrega, fechar); header.append(tituloEntrega, form);
       corpoEntrega = document.createElement('div'); corpoEntrega.setAttribute('aria-live', 'polite');
       dialogoEntrega.append(header, corpoEntrega); document.body.appendChild(dialogoEntrega);
       dialogoEntrega.addEventListener('close', () => consultaHistorico?.abort());
     }
-    const dados = dadosIniciais || {};
-    const buscar = !Array.isArray(dados.ocorrencias) && !['CONFIRMADO', 'SEM_RASTREIO', 'EXPIRADO'].includes(dados.disponibilidade);
-    renderHistoricoEntrega(nota, dados, buscar);
+    let dados = dadosIniciais || {};
+    const statusRastreio = { ENTREGUE: 'Entregue', EXPIRADO: 'Expirado', EM_ANDAMENTO: 'Em andamento', NAO_GERADO: 'Não gerado' };
+    const mostrar = (carregando = false) => renderHistoricoEntrega(nota, dados, carregando,
+      somenteSalvo ? statusRastreio[dados.statusRastreio] || '—' : null);
+    const buscar = somenteSalvo || (!Array.isArray(dados.ocorrencias) &&
+      !['CONFIRMADO', 'SEM_RASTREIO', 'EXPIRADO'].includes(dados.disponibilidade));
+    botaoAtualizarEntrega.hidden = !somenteSalvo;
+    botaoAtualizarEntrega.disabled = true;
+    botaoAtualizarEntrega.title = '';
+    botaoAtualizarEntrega.textContent = 'Atualizar rastreio';
+    atualizarEntrega = null;
+    mostrar(buscar);
     if (!dialogoEntrega.open) dialogoEntrega.showModal();
     if (!buscar) return;
     const nunota = Number(nota.NUNOTA);
-    if (!Number.isSafeInteger(nunota) || nunota <= 0) { renderHistoricoEntrega(nota, { ...dados, disponibilidade: 'SEM_CHAVE' }); return; }
-    try {
-      const resposta = await fetch(`/api/transporte/analise-frete/notas/${nunota}/rastreamento/detalhes`, {
-        method: 'POST', signal: controller.signal
-      });
-      if (!resposta.ok) throw new Error('Histórico indisponível');
-      const r = await resposta.json();
-      if (!controller.signal.aborted) renderHistoricoEntrega(nota, r);
-    } catch (erro) {
-      if (erro.name !== 'AbortError' && !controller.signal.aborted) {
-        renderHistoricoEntrega(nota, { ...dados, resultadoUltimaConsulta: 'INDISPONIVEL' });
+    if (!Number.isSafeInteger(nunota) || nunota <= 0) {
+      dados = { ...dados, disponibilidade: 'SEM_CHAVE' };
+      mostrar();
+      return;
+    }
+    const bloqueios = {
+      CONFIRMADO: 'A entrega já foi confirmada.', EXPIRADO: 'O rastreamento já expirou.',
+      SEM_CHAVE: 'A nota ainda não tem chave de NF-e válida.', DESATIVADO: 'O rastreamento está desativado.'
+    };
+    const caminho = `/api/transporte/analise-frete/notas/${nunota}/rastreamento`;
+    async function carregar(method, sufixo = '', atualizar = false) {
+      try {
+        const anterior = dados.ultimaConsultaEm;
+        const resposta = await fetch(caminho + sufixo, { method, signal: controller.signal });
+        if (!resposta.ok) throw new Error('Histórico indisponível');
+        const r = await resposta.json();
+        if (controller.signal.aborted) return;
+        dados = r;
+        mostrar();
+        if (somenteSalvo) aoAtualizar?.(r);
+        if (atualizar && anterior && anterior === r.ultimaConsultaEm && !bloqueios[r.disponibilidade]) {
+          const aviso = document.createElement('p');
+          aviso.className = 'frete-entrega-aviso';
+          aviso.textContent = 'Exibindo a última consulta salva. Aguarde cinco minutos entre consultas à SSW.';
+          corpoEntrega.appendChild(aviso);
+        }
+      } catch (erro) {
+        if (erro.name !== 'AbortError' && !controller.signal.aborted) {
+          dados = { ...dados, resultadoUltimaConsulta: 'INDISPONIVEL' };
+          mostrar();
+        }
+      } finally {
+        if (somenteSalvo && !controller.signal.aborted) {
+          botaoAtualizarEntrega.title = bloqueios[dados.disponibilidade] || '';
+          botaoAtualizarEntrega.disabled = Boolean(botaoAtualizarEntrega.title);
+          botaoAtualizarEntrega.textContent = 'Atualizar rastreio';
+        }
       }
     }
+    if (somenteSalvo) {
+      atualizarEntrega = () => {
+        if (botaoAtualizarEntrega.disabled || controller.signal.aborted) return;
+        botaoAtualizarEntrega.disabled = true;
+        botaoAtualizarEntrega.textContent = 'Atualizando…';
+        return carregar('POST', '', true);
+      };
+      return carregar('GET');
+    }
+    return carregar('POST', '/detalhes');
   }
 
   function atualizarTextoTransportadoras() {
@@ -706,6 +758,9 @@
   $('anterior').addEventListener('click', () => { if (pagina > 1) { pagina--; carregar(); } });
   $('proxima').addEventListener('click', () => { if (pagina * tamanhoPagina < total) { pagina++; carregar(); } });
   window.analiseFreteController = {
+    abrirRastreioSalvo(nota, aoAtualizar) {
+      return abrirHistoricoEntrega(nota, null, { somenteSalvo: true, aoAtualizar });
+    },
     preparar() {
       if (!$('inicio').value) {
         const data = new Date();

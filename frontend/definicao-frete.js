@@ -14,9 +14,16 @@
   let requisicao;
   let requisicaoHistorico;
   let requisicaoRastreio;
+  let notaEmDetalhes;
   let pagina = 1;
   let temMais = false;
   const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue' };
+
+  function preencherStatusRastreio(badge, status) {
+    const codigo = Object.hasOwn(textosRastreio, status) ? status : 'NAO_GERADO';
+    badge.className = `definicao-frete-rastreio is-${codigo.toLowerCase()}`;
+    badge.textContent = textosRastreio[codigo];
+  }
 
   function paginacao() {
     $('pagina').textContent = `Página ${pagina}`;
@@ -114,6 +121,7 @@
 
   async function abrirDetalhes(nota, campos, sugestoes, colunas, transportadoras) {
     requisicaoHistorico?.abort();
+    notaEmDetalhes = nota;
     const pedido = new AbortController();
     requisicaoHistorico = pedido;
     $('titulo').textContent = `Nota ${campos[0] === '—' ? nota.NUNOTA : campos[0]}`;
@@ -232,10 +240,9 @@
       tr.addEventListener('click', () => abrirDetalhes(nota, campos, sugestoes, dados.colunas, dados.transportadoras || []));
       campos.forEach((valor, indice) => {
         if (indice === 1) {
-          const codigo = Object.hasOwn(textosRastreio, nota.rastreamento) ? nota.rastreamento : 'NAO_GERADO';
           const badge = document.createElement('span');
-          badge.className = `definicao-frete-rastreio is-${codigo.toLowerCase()}`;
-          badge.textContent = textosRastreio[codigo];
+          badge.dataset.rastreioNota = nota.NUNOTA;
+          preencherStatusRastreio(badge, nota.rastreamento);
           tr.insertCell().append(badge);
         }
         const td = tr.insertCell();
@@ -365,6 +372,21 @@
   }
 
   atualizarRastreio.addEventListener('click', atualizarRastreamento);
+  $('rastreio-nota').addEventListener('click', () => {
+    const nota = notaEmDetalhes;
+    if (!nota || !dialogo.open) return;
+    const id = Number(nota.NUNOTA);
+    if (!Number.isSafeInteger(id) || id <= 0) return;
+    window.analiseFreteController.abrirRastreioSalvo({
+      ...nota, CIDADE: [nota.CIDADE, nota.UF].filter(Boolean).join(' / '),
+      TRANSPORTADORA: nota.TRANSPORTADORA_CARGA || nota.TRANSPORTADORA_NOTA
+    }, ({ statusRastreio }) => {
+      if (!Object.hasOwn(textosRastreio, statusRastreio)) return;
+      nota.rastreamento = statusRastreio;
+      const badge = linhas.querySelector(`[data-rastreio-nota="${id}"]`);
+      if (badge) preencherStatusRastreio(badge, statusRastreio);
+    });
+  });
   form.addEventListener('submit', (evento) => {
     evento.preventDefault();
     if (requisicao) return;
@@ -378,6 +400,7 @@
   $('proxima').addEventListener('click', () => carregar(pagina + 1));
   dialogo.addEventListener('close', () => {
     if (!dialogo.open) {
+      notaEmDetalhes = null;
       requisicaoHistorico?.abort();
       requisicaoHistorico = null;
     }
@@ -389,6 +412,7 @@
       if (!form.elements.dataFinal.value) form.elements.dataFinal.value = fim;
     },
     limparSessao() {
+      notaEmDetalhes = null;
       requisicao?.abort();
       requisicaoHistorico?.abort();
       requisicaoRastreio?.abort();

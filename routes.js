@@ -2942,6 +2942,14 @@ router.post('/transporte/analise-frete/notas/:nunota/rastreamento', async (req, 
     res.status(erro.statusCode || 503).json({ erro: erro.statusCode ? erro.message : 'Não foi possível consultar a entrega. Tente novamente ao abrir a nota.' });
   }
 });
+router.get('/transporte/analise-frete/notas/:nunota/rastreamento', async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  try {
+    res.json(await require('./api/freteRastreamentoRuntime').consultarRastreamentoNota(req.params.nunota, { somenteSalvo: true }));
+  } catch (erro) {
+    res.status(erro.statusCode || 503).json({ erro: erro.statusCode ? erro.message : 'Não foi possível carregar o rastreamento salvo.' });
+  }
+});
 router.post('/transporte/analise-frete/notas/:nunota/rastreamento/detalhes', async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
