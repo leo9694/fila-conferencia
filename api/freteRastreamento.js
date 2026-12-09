@@ -40,7 +40,7 @@ const encerrado = (registro, dataNota) => registro?.status === 'ENTREGUE' || exp
 function statusGrade(registro, dataNota) {
   if (registro?.status === 'ENTREGUE') return 'ENTREGUE';
   if (expirado(registro, dataNota)) return 'EXPIRADO';
-  return registro?.ocorrencias?.length || registro?.ultimaOcorrencia ? 'EM_ANDAMENTO' : 'NAO_GERADO';
+  return registro?.temOcorrencias || registro?.ocorrencias?.length || registro?.ultimaOcorrencia ? 'EM_ANDAMENTO' : 'NAO_GERADO';
 }
 
 function podeConsultar(registro, agora, dataNota) {

@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/home-dashboard.css?v=20261127-imprimir-no-topo">
   <link rel="stylesheet" href="/vendas-dashboard.css?v=20260803-1">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261208-resumo-agenda">
+  <link rel="stylesheet" href="/transporte-dashboard.css?v=20261208-filtros-colunas">
   <link rel="stylesheet" href="/chat.css?v=20261117-leitura-manual">
   <link rel="stylesheet" href="/chat-theme.css?v=20261002-3">
   <link rel="stylesheet" href="/rastreio-produto.css?v=20261005-5">
@@ -13053,15 +13053,16 @@
       <div class="analise-frete-summary">
         <p id="definicao-frete-status" role="status">Informe os filtros e clique em Consultar.</p>
         <p id="definicao-frete-rastreio-status" role="status" hidden></p>
+        <button class="analise-frete-download definicao-frete-limpar-colunas" type="button" id="definicao-frete-limpar-colunas" hidden>Limpar filtros de coluna</button>
       </div>
       <section class="analise-frete-results definicao-frete-grade" aria-label="Resultados da definição de frete">
         <div class="transporte-table-wrap" tabindex="0" role="region" aria-label="Grade de sugestões de frete">
           <table class="transporte-table analise-frete-table">
             <thead><tr id="definicao-frete-colunas">
-              <th scope="col">Nota</th><th scope="col">Status de rastreio</th><th scope="col">Cliente</th><th scope="col">Data de faturamento</th><th scope="col">Destino</th>
-              <th scope="col" class="analise-frete-numero">Valor da venda</th>
-              <th scope="col" class="analise-frete-numero">Peso (kg)</th>
-              <th scope="col" class="analise-frete-numero">Volume</th>
+              <th scope="col" data-coluna="nota">Nota</th><th scope="col" data-coluna="rastreio">Status de rastreio</th><th scope="col" data-coluna="cliente">Cliente</th><th scope="col" data-coluna="data">Data de faturamento</th><th scope="col" data-coluna="destino">Destino</th>
+              <th scope="col" class="analise-frete-numero" data-coluna="venda">Valor da venda</th>
+              <th scope="col" class="analise-frete-numero" data-coluna="peso">Peso (kg)</th>
+              <th scope="col" class="analise-frete-numero" data-coluna="volumes">Volume</th>
             </tr></thead>
             <tbody id="definicao-frete-linhas"></tbody>
           </table>
@@ -13975,7 +13976,7 @@
   <script src="asyncRefresh.js?v=20260601-2"></script>
   <script src="vendas-dashboard.js?v=20260820-1"></script>
   <script src="/vendor/leaflet/leaflet.js"></script>
-  <script src="definicao-frete.js?v=20261208-resumo-agenda"></script>
+  <script src="definicao-frete.js?v=20261208-filtros-colunas"></script>
   <script src="transporte-dashboard.js?v=20261116-acesso-frete"></script>
   <script src="consulta-tabela.js?v=20261103-filtro-numerico"></script>
   <script src="email-frete-automacao.js?v=20261117-8"></script>

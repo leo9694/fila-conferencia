@@ -145,6 +145,7 @@
 .definicao-frete-grade .transporte-table-wrap { overflow-x: auto; max-height: min(68vh, 820px); }
 .definicao-frete-grade .analise-frete-table td.definicao-frete-sugestao { color: #087f6d; font-weight: 600; }
 .definicao-frete-grade tbody[aria-busy="true"] { opacity: .55; }
+#definicao-frete-limpar-colunas[hidden] { display: none; }
 .definicao-frete-acoes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .definicao-frete-acoes .analise-frete-download { min-height: 42px; padding-inline: 12px; }
 .definicao-frete-acoes-rastreio { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }

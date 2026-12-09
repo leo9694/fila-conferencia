@@ -21,12 +21,12 @@ function criarProvedorRuntime({ ambiente = process.env, transporte = transporteS
 const provedor = criarProvedorRuntime();
 const rastreamentoFrete = criarRastreamentoFrete({ store, provedor });
 const loteRastreamento = criarRastreamentoLote({ store, consultar: rastreamentoFrete.consultar,
-  listar: (filtros) => listarNotasRastreamento(filtros, executeQuery), habilitado: Boolean(pool && provedor.homologado) });
+  listar: (filtros) => listarNotasRastreamento(filtros, executeQuery, consultarStatusGrade), habilitado: Boolean(pool && provedor.homologado) });
 
 async function consultarStatusGrade(notas) {
   const validas = notas.filter((nota) => chaveValida(nota.CHAVE_RASTREIO));
   if (!validas.length) return new Map();
-  const salvos = await store.lerRegistros([...new Set(validas.map((nota) => nota.CHAVE_RASTREIO))]);
+  const salvos = await store.lerRegistros([...new Set(validas.map((nota) => nota.CHAVE_RASTREIO))], { somenteStatus: true });
   return new Map(validas.map((nota) => [nota.NUNOTA, statusGrade(salvos.get(nota.CHAVE_RASTREIO), nota.DATA_RASTREIO)]));
 }
 async function consultarRastreamentoNota(nunota, opcoes) {

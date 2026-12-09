@@ -15,14 +15,16 @@ const simuladas = new Set(['regiao', 'sugerido', 'diferenca']);
 const colunas = new Set([...Object.keys(camposNota), ...simuladas, 'cte', 'cteAdicional', 'tde', 'tda', 'real']);
 const numericas = new Set(['venda', 'peso', 'volumes', 'sugerido', 'tde', 'tda', 'real', 'diferenca']);
 
-function lerColunas(query) {
-  const filtros = Object.entries(query.filtrosColunas ?? {});
+function lerColunas(query, permiteColuna = (coluna) => colunas.has(coluna)) {
+  const selecao = query.filtrosColunas ?? {};
+  if (typeof selecao !== 'object' || Array.isArray(selecao)) throw new Error('Filtro de coluna inválido.');
+  const filtros = Object.entries(selecao);
   const ordem = query.ordemColuna;
   const opcoes = query.opcoesColuna;
-  if (filtros.some(([coluna, valores]) => !colunas.has(coluna) || !Array.isArray(valores) ||
+  if (filtros.some(([coluna, valores]) => !permiteColuna(coluna) || !Array.isArray(valores) ||
     valores.some((valor) => typeof valor !== 'string')) ||
-    (ordem && (!colunas.has(ordem.coluna) || !['asc', 'desc'].includes(ordem.direcao))) ||
-    (opcoes && !colunas.has(opcoes))) {
+    (ordem && (!permiteColuna(ordem.coluna) || !['asc', 'desc'].includes(ordem.direcao))) ||
+    (opcoes && !permiteColuna(opcoes))) {
     throw new Error('Filtro ou ordenação de coluna inválida.');
   }
   return { filtros: filtros.map(([coluna, valores]) => [coluna, new Set(valores)]), ordem, opcoes };

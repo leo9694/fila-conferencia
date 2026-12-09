@@ -65,13 +65,19 @@ function criarFreteRastreamentoPostgres({ pool, ambiente, legado }) {
     return rows[0]?.registro;
   }
 
-  async function lerRegistros(chaves, { somenteControle = false } = {}) {
+  async function lerRegistros(chaves, { somenteControle = false, somenteStatus = false } = {}) {
     if (!chaves.length) return new Map();
     const porHash = new Map(chaves.map((chave) => [hashChave(chave), chave]));
-    const campos = somenteControle ? `jsonb_build_object('status', registro->'status',
+    let campos = 'registro';
+    if (somenteControle) campos = `jsonb_build_object('status', registro->'status',
       'expiradoEm', registro->'expiradoEm', 'diaReferenciaExpiracao', registro->'diaReferenciaExpiracao',
       'ultimaConsultaEm', registro->'ultimaConsultaEm',
-      'consultaAte', registro->'consultaAte')` : 'registro';
+      'consultaAte', registro->'consultaAte')`;
+    if (somenteStatus) campos = `jsonb_build_object('status', registro->'status',
+      'expiradoEm', registro->'expiradoEm', 'diaReferenciaExpiracao', registro->'diaReferenciaExpiracao',
+      'ultimaOcorrencia', registro->'ultimaOcorrencia',
+      'temOcorrencias', CASE WHEN jsonb_typeof(registro->'ocorrencias')='array'
+        THEN jsonb_array_length(registro->'ocorrencias')>0 ELSE false END)`;
     const { rows } = await pool.query(`SELECT chave_hash, ${campos} AS registro FROM public.frete_rastreamento
       WHERE ambiente=$1 AND chave_hash=ANY($2::text[])`, [ambiente, [...porHash.keys()]]);
     return new Map(rows.map(({ chave_hash, registro }) => [porHash.get(chave_hash), registro]));

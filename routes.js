@@ -2962,10 +2962,10 @@ router.post('/transporte/analise-frete', responderAnaliseFrete);
 router.post('/transporte/analise-frete/excel', responderAnaliseFrete);
 router.post('/transporte/analise-frete/graficos', responderAnaliseFrete);
 
-router.get('/transporte/definicao-frete', async (req, res) => {
+async function responderDefinicaoFrete(req, res) {
   let filtros;
   try {
-    filtros = filtrosDefinicaoFrete(req.query);
+    filtros = filtrosDefinicaoFrete(req.method === 'POST' ? req.body || {} : req.query);
   } catch (err) {
     return res.status(400).json({ erro: err.message });
   }
@@ -2976,7 +2976,9 @@ router.get('/transporte/definicao-frete', async (req, res) => {
     console.error('Erro na definição de frete:', err.message);
     res.status(502).json({ erro: 'Não foi possível consultar a definição de frete.' });
   }
-});
+}
+router.get('/transporte/definicao-frete', responderDefinicaoFrete);
+router.post('/transporte/definicao-frete', responderDefinicaoFrete);
 
 router.post('/transporte/definicao-frete/rastreamento', (req, res) => {
   const { loteRastreamento } = require('./api/freteRastreamentoRuntime');

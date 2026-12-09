@@ -2,10 +2,25 @@ const { consultarTaxasPorCte } = require('./tdeCte');
 const { TOPS_FATURAMENTO, sqlRotasFrete, sqlSimulacoes, simularTabelas, sqlFretesReais, compararFrete } = require('./analiseFrete');
 const { sqlEscopoNotas } = require('./analiseFreteConsulta');
 const { validarPeriodoTransporte } = require('./transporteDashboard');
+const { lerColunas, compararColuna } = require('./analiseFreteColunas');
 
 const tamanhoPagina = 30;
 const statusNotas = "'A','P','L'";
 const alteracoesPorParceiro = new Set();
+const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue' };
+const moeda = (v) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const numero = (v) => v == null ? '—' : Number(v).toLocaleString('pt-BR');
+const tabelaFrete = (coluna) => typeof coluna === 'string' && /^tabela:[1-9]\d{0,14}$/.test(coluna);
+const camposGrade = {
+  nota: (n) => Number(n.NUMNOTA) > 0 ? String(n.NUMNOTA) : '—',
+  rastreio: (n, status) => textosRastreio[status] || textosRastreio.NAO_GERADO,
+  cliente: (n) => [n.CODPARC, n.CLIENTE].filter(Boolean).join(' - ') || '—',
+  data: (n) => n.DATA_FATURAMENTO || '—',
+  destino: (n) => [n.CIDADE, n.UF].filter(Boolean).join(' / ') || '—',
+  venda: (n) => moeda(n.VLRNOTA),
+  peso: (n) => numero(n.PESO),
+  volumes: (n) => numero(n.QTDVOL)
+};
 
 function podeAlterarTransportadora(nota) {
   return ['A', 'P'].includes(nota.STATUSNOTA) && !(Number(nota.ORDEMCARGA) > 0);
@@ -25,7 +40,8 @@ function filtrosDefinicaoFrete(query) {
   }
   if (!Number.isSafeInteger(empresa) || empresa < 0) throw new Error('Informe uma empresa válida.');
   if (!Number.isSafeInteger(pagina) || pagina < 1 || pagina > 100000) throw new Error('Página inválida.');
-  return { ...validarPeriodoTransporte(query.dataInicial, query.dataFinal), cliente, empresa, pagina };
+  const grade = lerColunas(query, (coluna) => Object.hasOwn(camposGrade, coluna) || tabelaFrete(coluna));
+  return { ...validarPeriodoTransporte(query.dataInicial, query.dataFinal), cliente, empresa, pagina, grade };
 }
 
 function sqlNotas(filtros) {
@@ -39,7 +55,11 @@ function sqlNotas(filtros) {
 
 const chaveNota = `(SELECT MAX(NFE.CHAVENFE) FROM TGFNFE NFE WHERE NFE.NUNOTA=CAB.NUNOTA)`;
 
-async function listarNotasRastreamento(filtros, executarConsulta) {
+async function listarNotasRastreamento(filtros, executarConsulta, obterStatus) {
+  if (filtros.grade?.filtros.length) {
+    const { notas } = await selecionarGrade(filtros, executarConsulta, obterStatus);
+    return notas;
+  }
   const notas = [];
   for (let ultimoId = 0; ;) {
     const lote = await executarConsulta(`SELECT CAB.NUNOTA, ${chaveNota} CHAVE_RASTREIO,
@@ -54,16 +74,15 @@ async function listarNotasRastreamento(filtros, executarConsulta) {
   }
 }
 
-async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = async () => new Map()) {
-  const { pagina } = filtros;
-  const registros = await executarConsulta(`WITH NOTAS AS (
+function sqlGrade(filtros, offset, limite) {
+  return `WITH NOTAS AS (
     SELECT CAB.NUNOTA, CAB.NUMNOTA, CAB.CODEMP, CAB.ORDEMCARGA, CAB.CODPARC, CAB.DTNEG, CAB.DTFATUR,
       CAB.VLRNOTA, CAB.PESOBRUTO PESO, CAB.QTDVOL, CAB.STATUSNOTA, CAB.CODPARCTRANSP,
       COALESCE(PAR.NOMEPARC, PAR.RAZAOSOCIAL) CLIENTE, PAR.CODCID, COUNT(*) OVER () TOTAL_NOTAS,
       ${chaveNota} CHAVE_RASTREIO
     ${sqlNotas(filtros)}
     ORDER BY CAB.DTNEG DESC, CAB.NUNOTA DESC
-    OFFSET ${(pagina - 1) * tamanhoPagina} ROWS FETCH NEXT ${tamanhoPagina + 1} ROWS ONLY
+    OFFSET ${offset} ROWS FETCH NEXT ${limite} ROWS ONLY
   )
   SELECT N.NUNOTA, N.NUMNOTA, N.ORDEMCARGA, N.CODPARC, N.CLIENTE, CID.NOMECID CIDADE, UF.UF,
     N.VLRNOTA, N.PESO, N.QTDVOL, TO_CHAR(N.DTNEG,'DD/MM/YYYY') DATA_NOTA,
@@ -76,36 +95,89 @@ async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = 
   LEFT JOIN TGFORD ORD ON ORD.CODEMP=N.CODEMP AND ORD.ORDEMCARGA=N.ORDEMCARGA AND N.ORDEMCARGA>0
   LEFT JOIN TGFPAR TRA ON TRA.CODPARC=ORD.CODPARCTRANSP
   LEFT JOIN TGFPAR TRN ON TRN.CODPARC=N.CODPARCTRANSP
-  ORDER BY N.DTNEG DESC, N.NUNOTA DESC`);
-  const notas = registros.slice(0, tamanhoPagina);
-  if (!notas.length) {
+  ORDER BY N.DTNEG DESC, N.NUNOTA DESC`;
+}
+
+async function obterSugestoes(notas, executarConsulta) {
+  const sugestoes = new Map();
+  for (let i = 0; i < notas.length; i += 500) {
+    const ids = notas.slice(i, i + 500).map((nota) => Number(nota.NUNOTA));
+    const rotas = await executarConsulta(sqlSimulacoes(ids, { porTransportadora: false }));
+    const porNota = new Map(ids.map((id) => [id, []]));
+    for (const rota of rotas) porNota.get(Number(rota.NUNOTA))?.push(rota);
+    for (const [id, registros] of porNota) {
+      sugestoes.set(id, simularTabelas(registros).map(({ codigo, valor, regiao }) => ({ codigo, valor, regiao })));
+    }
+  }
+  return sugestoes;
+}
+
+async function selecionarGrade(filtros, executarConsulta, obterStatus) {
+  const { filtros: filtrosColunas, ordem, opcoes } = filtros.grade;
+  const notas = [];
+  for (let offset = 0; ; offset += 500) {
+    const lote = await executarConsulta(sqlGrade(filtros, offset, 500));
+    notas.push(...lote);
+    if (lote.length < 500) break;
+  }
+  const usadas = opcoes ? [opcoes] : [...filtrosColunas.map(([coluna]) => coluna), ordem?.coluna];
+  const [sugestoes, rastreamentos] = await Promise.all([
+    usadas.some(tabelaFrete) ? obterSugestoes(notas, executarConsulta) : null,
+    usadas.includes('rastreio') ? obterStatus(notas) : null
+  ]);
+  const valor = (nota, coluna) => {
+    if (!tabelaFrete(coluna)) return camposGrade[coluna](nota, rastreamentos?.get(nota.NUNOTA));
+    const sugestao = sugestoes.get(Number(nota.NUNOTA))?.find((s) => String(s.codigo) === coluna.slice(7));
+    return sugestao ? (sugestao.valor == null ? 'Indisponível' : moeda(sugestao.valor)) : '—';
+  };
+  const comparar = (coluna, a, b) => compararColuna(tabelaFrete(coluna) ? 'venda' : coluna, a, b);
+  if (opcoes) return { valores: [...new Set(notas.map((nota) => valor(nota, opcoes)))].sort((a, b) => comparar(opcoes, a, b)) };
+  const selecionadas = notas.filter((nota) => filtrosColunas.every(([coluna, valores]) => valores.has(valor(nota, coluna))));
+  if (ordem) {
+    const chaves = new Map(selecionadas.map((nota) => [nota, valor(nota, ordem.coluna)]));
+    selecionadas.sort((a, b) => comparar(ordem.coluna, chaves.get(a), chaves.get(b)) * (ordem.direcao === 'asc' ? 1 : -1));
+  }
+  return { notas: selecionadas, sugestoes, rastreamentos };
+}
+
+async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = async () => new Map()) {
+  let { pagina } = filtros;
+  let notas, total, temMais, sugestoesSalvas, rastreamentosSalvos;
+  const grade = filtros.grade;
+  if (grade && (grade.filtros.length || grade.ordem || grade.opcoes)) {
+    const selecao = await selecionarGrade(filtros, executarConsulta, obterStatus);
+    if (grade.opcoes) return selecao;
+    total = selecao.notas.length;
+    pagina = Math.min(pagina, Math.max(1, Math.ceil(total / tamanhoPagina)));
+    notas = selecao.notas.slice((pagina - 1) * tamanhoPagina, pagina * tamanhoPagina);
+    temMais = pagina * tamanhoPagina < total;
+    sugestoesSalvas = selecao.sugestoes;
+    rastreamentosSalvos = selecao.rastreamentos;
+  } else {
+    const registros = await executarConsulta(sqlGrade(filtros, (pagina - 1) * tamanhoPagina, tamanhoPagina + 1));
+    notas = registros.slice(0, tamanhoPagina);
+    total = Number(notas[0]?.TOTAL_NOTAS || 0);
+    temMais = registros.length > tamanhoPagina;
+  }
+  if (!notas.length && !grade?.filtros.length && !grade?.ordem) {
     const totais = pagina > 1 ? await executarConsulta(`SELECT COUNT(*) TOTAL_NOTAS ${sqlNotas(filtros)}`) : [];
     return { pagina, total: Number(totais[0]?.TOTAL_NOTAS || 0), temMais: false, colunas: [], linhas: [] };
   }
-  const total = Number(notas[0].TOTAL_NOTAS);
-
-  const [tabelas, rotas, rastreamentos] = await Promise.all([
+  const [tabelas, sugestoes, rastreamentos] = await Promise.all([
     executarConsulta(`WITH DESTINOS AS (
       SELECT DISTINCT CAB.CODEMP, CAB.CODPARC ${sqlNotas(filtros)}
     )
     SELECT DISTINCT T.NUCFR, T.DESCRCALCFRET
     ${sqlRotasFrete({ porTransportadora: false, porDestinos: true })}
     ORDER BY T.NUCFR`),
-    executarConsulta(sqlSimulacoes(notas.map((nota) => Number(nota.NUNOTA)), { porTransportadora: false })),
-    obterStatus(notas)
+    sugestoesSalvas || obterSugestoes(notas, executarConsulta),
+    rastreamentosSalvos || obterStatus(notas)
   ]);
-  const rotasPorNota = new Map();
-  for (const rota of rotas) {
-    const id = Number(rota.NUNOTA);
-    if (!rotasPorNota.has(id)) rotasPorNota.set(id, []);
-    rotasPorNota.get(id).push(rota);
-  }
   const colunas = tabelas.map((tabela) => ({ codigo: tabela.NUCFR, nome: tabela.DESCRCALCFRET }));
   const linhas = notas.map(({ TOTAL_NOTAS, CHAVE_RASTREIO, DATA_RASTREIO, ...nota }) => ({
     ...nota,
     rastreamento: rastreamentos.get(nota.NUNOTA) || 'NAO_GERADO',
-    sugestoes: simularTabelas(rotasPorNota.get(Number(nota.NUNOTA)) || [])
-      .map(({ codigo, valor, regiao }) => ({ codigo, valor, regiao }))
+    sugestoes: sugestoes.get(Number(nota.NUNOTA)) || []
   }));
   const codigos = [...new Set(linhas.filter(podeAlterarTransportadora).flatMap((nota) =>
     nota.sugestoes.filter((sugestao) => sugestao.valor != null).map((sugestao) => Number(sugestao.codigo))))];
@@ -113,7 +185,7 @@ async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = 
     COALESCE(TRA.NOMEPARC, TRA.RAZAOSOCIAL) TRANSPORTADORA
     FROM TGFCFR T ${sqlTransportadoras()}
     WHERE T.NUCFR IN (${codigos.join(',')}) ORDER BY T.NUCFR, TRA.CODPARC`) : [];
-  return { pagina, total, temMais: registros.length > tamanhoPagina, colunas, linhas, transportadoras };
+  return { pagina, total, temMais, colunas, linhas, transportadoras };
 }
 
 async function alterarTransportadoraDefinicaoFrete(dados, { executarConsulta, atualizarRegistro, salvarRegistro }) {

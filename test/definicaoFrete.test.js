@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { filtrosDefinicaoFrete, consultarDefinicaoFrete, consultarHistoricoDefinicaoFrete,
+const { filtrosDefinicaoFrete, consultarDefinicaoFrete, consultarHistoricoDefinicaoFrete, listarNotasRastreamento,
   alterarTransportadoraDefinicaoFrete } = require('../api/definicaoFrete');
 
 const periodo = { dataInicial: '2026-11-04', dataFinal: '2026-11-05' };
@@ -102,6 +102,43 @@ test('mantém o total dos filtros quando a página solicitada fica vazia', async
     return [{ TOTAL_NOTAS: '31' }];
   });
   assert.deepEqual(dados, { pagina: 3, total: 31, temMais: false, colunas: [], linhas: [] });
+});
+
+test('filtra, ordena e busca opções das colunas em todas as páginas da definição de frete', async () => {
+  const notas = Array.from({ length: 501 }, (_, i) => ({
+    NUNOTA: i + 1, NUMNOTA: i + 100, STATUSNOTA: 'L', VLRNOTA: i === 500 ? 250.5 : 25, TOTAL_NOTAS: 501
+  }));
+  const consultas = [];
+  const executar = async (sql) => {
+    consultas.push(sql);
+    if (sql.startsWith('WITH NOTAS')) {
+      const offset = Number(sql.match(/OFFSET (\d+)/)[1]);
+      return notas.slice(offset, offset + 500);
+    }
+    if (sql.startsWith('WITH DESTINOS')) return [{ NUCFR: 3, DESCRCALCFRET: 'ALT' }];
+    return sql.includes('501') ? [{ NUNOTA: 501, NUCFR: 3, CODEVENTO: 1, FORMULA: 'VALOR', VALOR: 90 }] : [];
+  };
+  const status = async (itens) => new Map(itens.map(({ NUNOTA }) => [NUNOTA, NUNOTA === 501 ? 'ENTREGUE' : 'NAO_GERADO']));
+  const buscar = (grade) => consultarDefinicaoFrete(filtrosDefinicaoFrete({ ...periodo, ...grade }), executar, status);
+  const opcoes = await buscar({ opcoesColuna: 'rastreio' });
+  assert.deepEqual(opcoes.valores, ['Entregue', 'Não gerado']);
+  assert.equal(consultas.length, 2);
+  assert.match(consultas[1], /OFFSET 500 ROWS/);
+  const ordenada = await buscar({ ordemColuna: { coluna: 'venda', direcao: 'desc' } });
+  assert.equal(ordenada.total, 501);
+  assert.equal(ordenada.linhas[0].NUMNOTA, 600);
+  const moedaAlt = Number(90).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const filtrosColunas = { rastreio: ['Entregue'], 'tabela:3': [moedaAlt] };
+  const filtrada = await buscar({ filtrosColunas });
+  assert.equal(filtrada.total, 1);
+  assert.equal(filtrada.linhas[0].NUMNOTA, 600);
+  assert.equal(filtrada.linhas[0].sugestoes[0].valor, 90);
+  const lote = await listarNotasRastreamento(filtrosDefinicaoFrete({ ...periodo, filtrosColunas }), executar, status);
+  assert.deepEqual(lote.map((nota) => nota.NUMNOTA), [600]);
+  const vazia = await buscar({ filtrosColunas: { rastreio: [] } });
+  assert.equal(vazia.total, 0);
+  assert.equal(vazia.colunas[0].codigo, 3);
+  assert.throws(() => filtrosDefinicaoFrete({ ...periodo, opcoesColuna: 'tabela:3 OR 1=1' }), /inválida/);
 });
 
 test('simula todas as tabelas aplicáveis a cada venda anterior e preserva o frete real', async () => {

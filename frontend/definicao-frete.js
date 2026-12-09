@@ -22,6 +22,10 @@
   let consultaAgenda;
   let pagina = 1;
   let temMais = false;
+  let ordemColuna = null;
+  let consultaOpcoes;
+  const filtrosColunas = new Map();
+  const opcoesColunas = new Map();
   const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue' };
 
   function preencherStatusRastreio(badge, status) {
@@ -143,6 +147,81 @@
   function limparGrade() {
     cabecalho.querySelectorAll('[data-tabela]').forEach((coluna) => coluna.remove());
     linhas.replaceChildren();
+  }
+
+  const filtrosDaGrade = () => Object.fromEntries(filtrosColunas);
+
+  function fecharFiltrosColunas() {
+    consultaOpcoes?.abort();
+    consultaOpcoes = null;
+    ConsultaTabela.fecharMenu();
+  }
+
+  async function solicitarGrade(parametros, signal) {
+    const resposta = await fetch('/api/transporte/definicao-frete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...filtros, ...parametros }), signal
+    });
+    const dados = await resposta.json();
+    if (!resposta.ok) throw new Error(dados.erro || 'Não foi possível consultar as sugestões.');
+    return dados;
+  }
+
+  function prepararFiltrosColunas() {
+    $('limpar-colunas').hidden = !filtrosColunas.size;
+    for (const th of cabecalho.querySelectorAll('th[data-coluna]')) {
+      const coluna = th.dataset.coluna;
+      const titulo = th.dataset.titulo ||= th.textContent.trim();
+      const direcao = ordemColuna?.coluna === coluna ? ordemColuna.direcao : null;
+      th.setAttribute('aria-sort', direcao === 'asc' ? 'ascending' : direcao === 'desc' ? 'descending' : 'none');
+      const conteudo = document.createElement('div');
+      conteudo.className = 'consulta-coluna-cabecalho';
+      const nome = document.createElement('button');
+      nome.type = 'button';
+      nome.className = 'consulta-coluna-nome';
+      nome.textContent = titulo + (direcao === 'asc' ? ' ↑' : direcao === 'desc' ? ' ↓' : '');
+      const menu = document.createElement('button');
+      menu.type = 'button';
+      menu.className = 'consulta-coluna-filtro';
+      menu.classList.toggle('ativo', filtrosColunas.has(coluna));
+      menu.textContent = '☷';
+      menu.setAttribute('aria-label', `Filtrar ou ordenar ${titulo}`);
+      menu.setAttribute('aria-expanded', 'false');
+      const ordenar = (sentido) => { ordemColuna = { coluna, direcao: sentido }; carregar(1); };
+      nome.addEventListener('click', () => { if (!requisicao) ordenar(direcao === 'asc' ? 'desc' : 'asc'); });
+      menu.addEventListener('click', async () => {
+        if (requisicao || consultaOpcoes) return;
+        const pedido = new AbortController();
+        consultaOpcoes = pedido;
+        menu.setAttribute('aria-busy', 'true');
+        try {
+          if (!opcoesColunas.has(coluna)) {
+            const { valores } = await solicitarGrade({ opcoesColuna: coluna }, pedido.signal);
+            if (pedido.signal.aborted) return;
+            opcoesColunas.set(coluna, valores);
+          }
+          ConsultaTabela.abrirMenuColuna(menu, {
+            titulo, numerica: coluna === 'nota' || th.classList.contains('analise-frete-numero'),
+            valores: opcoesColunas.get(coluna),
+            filtro: filtrosColunas.has(coluna) ? new Set(filtrosColunas.get(coluna)) : null,
+            ordenar,
+            filtrar: (valores) => {
+              if (valores === null) filtrosColunas.delete(coluna);
+              else filtrosColunas.set(coluna, [...valores]);
+              carregar(1);
+            },
+            restaurarFoco: () => menu.focus()
+          });
+        } catch (erro) {
+          if (!pedido.signal.aborted) $('status').textContent = erro.message;
+        } finally {
+          menu.removeAttribute('aria-busy');
+          if (consultaOpcoes === pedido) consultaOpcoes = null;
+        }
+      });
+      conteudo.append(nome, menu);
+      th.replaceChildren(conteudo);
+    }
   }
 
   function linkCte(cte, texto) {
@@ -328,6 +407,7 @@
       const th = document.createElement('th');
       th.scope = 'col';
       th.dataset.tabela = tabela.codigo;
+      th.dataset.coluna = `tabela:${tabela.codigo}`;
       th.textContent = nomeTabela(tabela);
       th.className = 'analise-frete-numero';
       cabecalho.append(th);
@@ -396,6 +476,7 @@
       }
     }
     linhas.append(fragmento);
+    prepararFiltrosColunas();
     pagina = dados.pagina;
     temMais = dados.temMais;
     $('status').textContent = dados.total
@@ -405,6 +486,7 @@
 
   async function carregar(destino) {
     if (!filtros || requisicao) return;
+    fecharFiltrosColunas();
     const pedido = new AbortController();
     requisicao = pedido;
     consultar.disabled = true;
@@ -412,10 +494,7 @@
     $('status').textContent = 'Consultando sugestões…';
     linhas.setAttribute('aria-busy', 'true');
     try {
-      const parametros = new URLSearchParams({ ...filtros, pagina: String(destino) });
-      const resposta = await fetch(`/api/transporte/definicao-frete?${parametros}`, { signal: pedido.signal });
-      const dados = await resposta.json();
-      if (!resposta.ok) throw new Error(dados.erro || 'Não foi possível consultar as sugestões.');
+      const dados = await solicitarGrade({ pagina: destino, filtrosColunas: filtrosDaGrade(), ordemColuna }, pedido.signal);
       if (requisicao === pedido) renderizar(dados);
     } catch (erro) {
       if (requisicao === pedido) $('status').textContent = erro.message;
@@ -434,6 +513,7 @@
     const pedido = new AbortController();
     const aplicados = Object.fromEntries(new FormData(form));
     const consultaAnterior = filtros;
+    const mesmosFiltros = JSON.stringify(filtros) === JSON.stringify(aplicados);
     requisicaoRastreio = pedido;
     atualizarRastreio.disabled = true;
     const status = $('rastreio-status');
@@ -448,7 +528,7 @@
     }
     try {
       let lote = await solicitar(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(aplicados) });
+        body: JSON.stringify({ ...aplicados, ...(mesmosFiltros && { filtrosColunas: filtrosDaGrade() }) }) });
       while (lote.estado === 'ATUALIZANDO') {
         if (lote.total != null) status.textContent = `Rastreamento: ${lote.processadas} de ${lote.total} notas verificadas.`;
         await new Promise((resolver) => setTimeout(resolver, 2000));
@@ -464,8 +544,12 @@
       status.textContent = mensagens[lote.estado] || `Rastreamento atualizado. ${lote.processadas} notas verificadas.`
         + (lote.falhas ? ` ${lote.falhas} consultas com falha.` : '');
       if (requisicaoRastreio === pedido && !requisicao) {
-        if (filtros === consultaAnterior && JSON.stringify(filtros) !== JSON.stringify(aplicados)) {
+        opcoesColunas.delete('rastreio');
+        if (filtros === consultaAnterior && !mesmosFiltros) {
           filtros = aplicados;
+          filtrosColunas.clear();
+          opcoesColunas.clear();
+          ordemColuna = null;
           pagina = 1;
         }
         carregar(pagina);
@@ -497,6 +581,7 @@
     }, ({ statusRastreio }) => {
       if (!Object.hasOwn(textosRastreio, statusRastreio)) return;
       nota.rastreamento = statusRastreio;
+      opcoesColunas.delete('rastreio');
       const badge = linhas.querySelector(`[data-rastreio-nota="${id}"]`);
       if (badge) preencherStatusRastreio(badge, statusRastreio);
     });
@@ -505,9 +590,17 @@
     evento.preventDefault();
     if (requisicao) return;
     filtros = Object.fromEntries(new FormData(form));
+    filtrosColunas.clear();
+    opcoesColunas.clear();
+    ordemColuna = null;
     pagina = 1;
     temMais = false;
     limparGrade();
+    carregar(1);
+  });
+  $('limpar-colunas').addEventListener('click', () => {
+    if (requisicao) return;
+    filtrosColunas.clear();
     carregar(1);
   });
   $('anterior').addEventListener('click', () => carregar(pagina - 1));
@@ -527,6 +620,11 @@
       verificarAcessoAgenda();
     },
     limparSessao() {
+      fecharFiltrosColunas();
+      filtrosColunas.clear();
+      opcoesColunas.clear();
+      ordemColuna = null;
+      $('limpar-colunas').hidden = true;
       notaEmDetalhes = null;
       consultaAcessoAgenda?.abort();
       consultaAcessoAgenda = null;
