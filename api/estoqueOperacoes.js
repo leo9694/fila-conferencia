@@ -1,4 +1,5 @@
 const { planejarDatasRastreabilidade } = require('./estoqueRastreabilidade');
+const { inteiroNaoNegativoOuNulo } = require('./estoqueContagemFiltros');
 
 function inteiro(valor, nome, minimo = 1) {
   if (String(valor ?? '').trim() === '' || !Number.isSafeInteger(Number(valor)) || Number(valor) < minimo) {
@@ -9,8 +10,11 @@ function inteiro(valor, nome, minimo = 1) {
 
 function montarFiltrosAjusteIndividual(dados) {
   const codProd = inteiro(dados.codProd, 'um produto');
+  const todosLocais = dados.local === 'todos';
+  const local = todosLocais ? null : inteiroNaoNegativoOuNulo(dados.local);
+  if (!todosLocais && local === null) throw new Error('Informe um local válido.');
   return {
-    empresa: inteiro(dados.empresa, 'uma empresa'), local: inteiro(dados.local, 'um local'),
+    empresa: inteiro(dados.empresa, 'uma empresa'), local,
     produtoInicial: codProd, produtoFinal: codProd, codProd, ajusteIndividual: true,
     grupos: [], grupo: null, marca: null, incluirSubgrupos: false,
     situacao: 'TODOS', controle: 'TODOS', saldo: 'TODOS'

@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const { semControleAdicional } = require('./estoqueContagemControle');
+const { inteiroNaoNegativoOuNulo } = require('./estoqueContagemFiltros');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
@@ -38,14 +39,14 @@ function carregar(filePath) {
 function criarChaveItem(item) {
   return [
     numero(item.codProd || item.CODPROD),
-    numero(item.codLocal || item.CODLOCAL),
+    numero(item.codLocal ?? item.CODLOCAL),
     texto(item.controle || item.CONTROLE) || 'SEM_CONTROLE'
   ].join('|');
 }
 
 function normalizarItem(item = {}) {
   const codProd = numero(item.codProd || item.CODPROD);
-  const codLocal = numero(item.codLocal || item.CODLOCAL);
+  const codLocal = inteiroNaoNegativoOuNulo(item.codLocal ?? item.CODLOCAL);
   const controle = texto(item.controle || item.CONTROLE);
   const adicionadoManualmente = item.adicionadoManualmente === true;
   const dtFabricacao = texto(item.dtFabricacao || item.DTFABRICACAO) || null;
@@ -204,7 +205,7 @@ function criarEstoqueContagemStore(options = {}) {
   }) {
     const agora = new Date().toISOString();
     const id = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
-    const itensNormalizados = itens.map(normalizarItem).filter((item) => item.codProd && item.codLocal);
+    const itensNormalizados = itens.map(normalizarItem).filter((item) => item.codProd && item.codLocal !== null);
 
     state.sessoes[id] = {
       id,
@@ -295,7 +296,7 @@ function criarEstoqueContagemStore(options = {}) {
       ...item,
       adicionadoManualmente: true
     });
-    if (!novoItem.codProd || !novoItem.codLocal) {
+    if (!novoItem.codProd || novoItem.codLocal === null) {
       throw new Error('Informe um produto e um local validos.');
     }
     if (!novoItem.controle && !semControleAdicional(novoItem.tipContEst)) {

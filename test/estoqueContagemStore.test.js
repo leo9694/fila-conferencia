@@ -40,6 +40,17 @@ const itens = [
   }
 ];
 
+test('mantém o mesmo lote separado por local e aceita novo lote no local zero', () => {
+  const store = criarStore();
+  const sessao = store.criar({ empresa: 1, itens: [
+    itens[1], { ...itens[1], CODLOCAL: 0 }, { ...itens[1], CODLOCAL: null }
+  ] });
+  assert.deepEqual(sessao.itens.map((item) => item.chave), ['20|1|L1', '20|0|L1']);
+  assert.throws(() => store.adicionarItem({ id: sessao.id, item: { codProd: 20, controle: 'L2' }, quantidade: 2 }), /local validos/);
+  store.adicionarItem({ id: sessao.id, item: { codProd: 20, codLocal: 0, controle: 'L2' }, quantidade: 2 });
+  assert.equal(store.obter(sessao.id).itens.at(-1).chave, '20|0|L2');
+});
+
 test('adiciona e confirma cutelaria sem lote e validade apenas com cadastro sem controle adicional', () => {
   const store = criarStore();
   const sessao = store.criar({ empresa: 1, itens });

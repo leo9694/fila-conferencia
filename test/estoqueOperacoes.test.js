@@ -4,11 +4,47 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { criarOperacoesDatasEstoque, montarFiltrosAjusteIndividual } = require('../api/estoqueOperacoes');
-const { montarSqlFiltrosCopiaEstoque } = require('../api/estoqueContagemFiltros');
+const { inteiroNaoNegativoOuNulo, montarSqlFiltrosCopiaEstoque } = require('../api/estoqueContagemFiltros');
 const fonte = fs.readFileSync(path.join(__dirname, '../routes.js'), 'utf8');
 const contexto = vm.createContext({});
 vm.runInContext(fonte.slice(fonte.indexOf('function normalizarDataIsoRastreabilidade('), fonte.indexOf('function chavePosicaoEstoque(')), contexto);
 const normalizarData = contexto.normalizarDataIsoRastreabilidade;
+
+test('distingue local zero de todos os locais e de uma seleção inválida', () => {
+  const dados = { empresa: 6, codProd: 6239 };
+  const zero = montarFiltrosAjusteIndividual({ ...dados, local: '0' });
+  const todos = montarFiltrosAjusteIndividual({ ...dados, local: 'todos' });
+  assert.equal(zero.local, 0);
+  assert.match(montarSqlFiltrosCopiaEstoque(zero), /EST.CODLOCAL = 0/);
+  assert.equal(todos.local, null);
+  const sql = montarSqlFiltrosCopiaEstoque(todos);
+  assert.doesNotMatch(sql, /EST.CODLOCAL/);
+  assert.match(sql, /EST.CODEMP = 6/);
+  assert.match(sql, /PRO.CODPROD >= 6239/);
+  assert.match(sql, /PRO.CODPROD <= 6239/);
+  for (const local of ['', null, undefined, -1, false, []]) {
+    assert.throws(() => montarFiltrosAjusteIndividual({ ...dados, local }), /local válido/);
+  }
+});
+
+test('consulta o saldo e a reserva atuais do local zero antes de ajustar', async () => {
+  const ctx = vm.createContext({
+    inteiroNaoNegativoOuNulo,
+    executeQuery: async (sql) => {
+      assert.match(sql, /EST.CODLOCAL IN \(0, 101\)/);
+      return [{ CODPROD: 6239, CODLOCAL: 0, CONTROLE: 'L1', ESTOQUE: 5, RESERVADO: 2 }];
+    }
+  });
+  vm.runInContext(fonte.slice(fonte.indexOf('async function obterSaldosAtuaisAjuste('), fonte.indexOf('async function localizarNotaAjustePorObservacao(')), ctx);
+  const [saldo] = await ctx.obterSaldosAtuaisAjuste(6, [
+    { codProd: 6239, codLocal: 0 },
+    { codProd: 6239, codLocal: 101 },
+    { codProd: 6239 }
+  ]);
+  assert.equal(saldo.codLocal, 0);
+  assert.equal(saldo.estoqueAtual, 5);
+  assert.equal(saldo.reservadoAtual, 2);
+});
 
 test('ajuste individual restringe empresa local e produto sem excluir saldos zero ou negativos', () => {
   const filtros = montarFiltrosAjusteIndividual({ empresa: '1', local: '101', codProd: '3572', grupos: [9], marca: 'Outra' });
@@ -94,20 +130,28 @@ test('bloqueia conflito de datas posição ausente ou ambígua e detecta falha n
   await assert.rejects(preparar({ erroGravacao: true }).atualizar(pedido), /indisponível/);
 });
 
-test('rota do ajuste individual cria a sessão normal incluindo posições zeradas', async () => {
+test('rota do ajuste individual cria sessões para o local zero ou todos os locais, incluindo posições zeradas', async () => {
   let handler;
   let sessaoCriada;
   const ctx = vm.createContext({ console, montarFiltrosAjusteIndividual, montarSqlFiltrosCopiaEstoque,
     router: { post(_url, fn) { handler = fn; } },
     estoqueContagemStore: { criar(dados) { sessaoCriada = dados; return dados; } }, serializarSessaoContagemEstoque: (v) => v,
-    executeQuery: async (sql) => sql.includes('FROM TGFEST') ? [{ CODPROD: 3572, CODLOCAL: 101, ESTOQUE: 0 }] : [{ NOMEEMPRESA: 'Empresa 1' }]
+    executeQuery: async (sql) => {
+      if (!sql.includes('FROM TGFEST')) return [{ NOMEEMPRESA: 'Empresa 1' }];
+      const semLocal = { CODPROD: 3572, CODLOCAL: 0, ESTOQUE: 0 };
+      return /EST.CODLOCAL = 0/.test(sql) ? [semLocal] : [semLocal, { CODPROD: 3572, CODLOCAL: 101, ESTOQUE: 2 }];
+    }
   });
   vm.runInContext(fonte.slice(fonte.indexOf("router.post('/estoque-contagem/sessoes',"), fonte.indexOf("router.get('/estoque-contagem/sessoes/:id',")), ctx);
   const res = { status(c) { this.codigo = c; return this; }, json(v) { this.dados = v; } };
-  await handler({ body: { empresa: 1, local: 101, codProd: 3572, ajusteIndividual: true }, usuario: { codUsu: 72 } }, res);
-  assert.equal(res.codigo, 201);
-  assert.equal(sessaoCriada.itens[0].ESTOQUE, 0);
-  assert.equal(sessaoCriada.filtros.codProd, 3572);
+  for (const [local, localSessao, locais] of [['0', 0, [0]], ['todos', null, [0, 101]]]) {
+    await handler({ body: { empresa: 1, local, codProd: 3572, ajusteIndividual: true }, usuario: { codUsu: 72 } }, res);
+    assert.equal(res.codigo, 201);
+    assert.equal(sessaoCriada.local, localSessao);
+    assert.deepEqual(sessaoCriada.itens.map((item) => item.CODLOCAL), locais);
+    assert.equal(sessaoCriada.itens[0].ESTOQUE, 0);
+    assert.equal(sessaoCriada.filtros.codProd, 3572);
+  }
 });
 
 test('contagem individual não aceita adicionar produto diferente do escolhido', async () => {

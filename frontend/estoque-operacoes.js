@@ -104,7 +104,8 @@ const EstoqueOperacoes = (() => {
       try {
         const dados = await json(`/api/estoque-contagem/locais?empresa=${encodeURIComponent(empresa.value)}&incluirZerados=1`);
         if (atual !== versao) return;
-        local.innerHTML += dados.itens.map((item) => `<option value="${Number(item.codLocal)}">${Number(item.codLocal)} - ${escapar(item.descrLocal)}</option>`).join('');
+        local.innerHTML += '<option value="todos">Todos os locais</option>' + dados.itens.map((item) =>
+          `<option value="${Number(item.codLocal)}">${Number(item.codLocal)} - ${escapar(item.descrLocal)}</option>`).join('');
       } catch (erro) {
         if (atual === versao) avisar(erro.message, true);
       } finally {

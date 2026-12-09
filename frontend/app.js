@@ -2858,6 +2858,7 @@ function agruparItensContagemEstoque() {
 
 function renderizarItensContagemEstoque() {
   const grupos = agruparItensContagemEstoque();
+  const mostrarLocal = estoqueContagemAtual?.filtros?.ajusteIndividual === true && estoqueContagemAtual.local === null;
   if (!grupos.length) {
     estoqueContagemItens.innerHTML = '<tr><td colspan="8" class="empty-state">Nenhuma linha encontrada para esta contagem.</td></tr>';
     return;
@@ -2904,7 +2905,10 @@ function renderizarItensContagemEstoque() {
           tabindex="${item.podeContar ? '0' : '-1'}"
         >
           <td><strong class="separacao-product-code">${escaparHtml(item.codProd)}</strong></td>
-          <td class="separacao-description" title="${escaparAtributo(item.descrProd)}">${escaparHtml(item.descrProd || '-')}</td>
+          <td class="separacao-description" title="${escaparAtributo(item.descrProd)}">
+            ${escaparHtml(item.descrProd || '-')}
+            ${mostrarLocal ? `<br><small>${escaparHtml(item.codLocal)} - ${escaparHtml(item.descrLocal)}</small>` : ''}
+          </td>
           <td class="estoque-lista-lote" data-label="Lote" title="${escaparAtributo(item.controle || 'Sem controle')}">${escaparHtml(item.controle || 'Sem controle')}</td>
           <td class="estoque-lista-fabricacao" data-label="Fabricação">${escaparHtml(fabricacaoTexto)}</td>
           <td class="estoque-lista-validade" data-label="Validade">${escaparHtml(validadeTexto)}</td>

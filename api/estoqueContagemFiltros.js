@@ -4,9 +4,10 @@ function inteiroPositivo(valor) {
 }
 
 function inteiroNaoNegativoOuNulo(valor) {
-  if (valor === null || valor === undefined || String(valor).trim() === '') return null;
+  if (typeof valor !== 'number' && typeof valor !== 'string') return null;
+  if (String(valor).trim() === '') return null;
   const numero = Number(valor);
-  return Number.isInteger(numero) && numero >= 0 ? numero : null;
+  return Number.isSafeInteger(numero) && numero >= 0 ? numero : null;
 }
 
 function textoSql(valor) {
@@ -95,6 +96,7 @@ function montarSqlFiltrosCopiaEstoque(filtros, aliases = {}) {
 }
 
 module.exports = {
+  inteiroNaoNegativoOuNulo,
   montarSqlFiltrosCopiaEstoque,
   normalizarFiltrosCopiaEstoque
 };

@@ -53,6 +53,7 @@ const {
   nomeArquivoRelatorioContagem
 } = require('./api/relatorioContagemEstoque');
 const {
+  inteiroNaoNegativoOuNulo,
   montarSqlFiltrosCopiaEstoque,
   normalizarFiltrosCopiaEstoque
 } = require('./api/estoqueContagemFiltros');
@@ -5072,8 +5073,8 @@ async function obterSaldosAtuaisAjuste(empresa, itens) {
   const locais = new Set();
   for (const item of itens || []) {
     const codProd = Number(item.codProd);
-    const codLocal = Number(item.codLocal);
-    if (!Number.isInteger(codProd) || codProd <= 0 || !Number.isInteger(codLocal) || codLocal <= 0) {
+    const codLocal = inteiroNaoNegativoOuNulo(item.codLocal);
+    if (!Number.isInteger(codProd) || codProd <= 0 || codLocal === null) {
       continue;
     }
     produtos.add(codProd);
@@ -5366,10 +5367,8 @@ async function prepararNovoItemContagem(sessao, dados) {
   if (sessao.filtros?.ajusteIndividual && Number(produto.CODPROD) !== Number(sessao.filtros.codProd)) {
     throw new Error('Esta contagem individual aceita somente o produto selecionado na abertura.');
   }
-  const codLocal = sessao.local === null || sessao.local === undefined
-    ? obterNumeroInteiro(dados?.codLocal)
-    : Number(sessao.local);
-  if (!codLocal) throw new Error('Informe o local onde o novo lote foi encontrado.');
+  const codLocal = inteiroNaoNegativoOuNulo(sessao.local ?? dados?.codLocal);
+  if (codLocal === null) throw new Error('Informe o local onde o novo lote foi encontrado.');
 
   const semControle = semControleAdicional(produto.TIPCONTEST);
   const controle = semControle ? '' : String(dados?.controle || '').trim();

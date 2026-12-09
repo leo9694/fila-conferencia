@@ -46,11 +46,12 @@ test('recontagem mostra estoque e primeira contagem zero mantendo campo próprio
 
 test('lista mantém saldo independente por lote incluindo zero e valores negativos', () => {
   const itens = [
-    { chave: 'A', codProd: 1113, controle: 'LOTE-A', estoqueSistema: 20, codVol: 'UN', contagemAtual: null },
-    { chave: 'B', codProd: 1113, controle: 'LOTE-B', estoqueSistema: 0, codVol: 'UN', contagemAtual: 0 },
+    { chave: 'A', codProd: 1113, codLocal: 0, descrLocal: 'Sem local', controle: 'LOTE-A', estoqueSistema: 20, codVol: 'UN', contagemAtual: null },
+    { chave: 'B', codProd: 1113, codLocal: 101, descrLocal: 'Depósito', controle: 'LOTE-A', estoqueSistema: 0, codVol: 'UN', contagemAtual: 0 },
     { chave: 'C', codProd: 1113, controle: 'LOTE-C', estoqueSistema: -2, codVol: 'UN', contagemAtual: null }
   ];
   const contexto = vm.createContext({
+    estoqueContagemAtual: { local: null, filtros: { ajusteIndividual: true } },
     estoqueContagemItens: {}, agruparItensContagemEstoque: () => [{ codigo: 1, descricao: 'Grupo', itens }],
     escaparHtml: String, escaparAtributo: String, formatarQuantidade: String, formatarData: String,
     statusItemContagemEstoque: () => 'PENDENTE'
@@ -61,4 +62,6 @@ test('lista mantém saldo independente por lote incluindo zero e valores negativ
   assert.match(html, /colspan="8"/);
   for (const saldo of ['20 UN', '0 UN', '-2 UN']) assert.ok(html.includes(`data-label="Estoque">${saldo}</td>`));
   assert.match(html, /data-label="Contagem">—/);
+  assert.match(html, /0 - Sem local/);
+  assert.match(html, /101 - Depósito/);
 });
