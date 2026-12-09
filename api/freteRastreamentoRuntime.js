@@ -1,7 +1,7 @@
 const { criarFreteRastreamentoStore, namespaceRastreamento } = require('./freteRastreamentoStore');
 const { criarFreteRastreamentoPostgres } = require('./freteRastreamentoPostgres');
 const { criarRastreamentoFrete, chaveValida, statusGrade } = require('./freteRastreamento');
-const { criarProvedorSsw, converterDataSsw } = require('./freteRastreamentoSsw');
+const { criarProvedorSsw } = require('./freteRastreamentoSsw');
 const { transporteSswDireto } = require('./freteRastreamentoHttp');
 const { executeQuery } = require('./sankhyaApi');
 const { listarNotasRastreamento } = require('./definicaoFrete');
@@ -16,7 +16,7 @@ pool?.on('error', () => console.error('Conexão ociosa do PostgreSQL de rastream
 const store = pool ? criarFreteRastreamentoPostgres({ pool, ambiente: namespaceRastreamento(), legado }) : legado;
 function criarProvedorRuntime({ ambiente = process.env, transporte = transporteSswDireto } = {}) {
   const habilitado = !['false', '0', 'off'].includes(String(ambiente.SSW_RASTREAMENTO_ATIVO ?? '').trim().toLowerCase());
-  return criarProvedorSsw({ homologado: habilitado, campoChave: 'danfe', converterData: converterDataSsw, transporte });
+  return criarProvedorSsw({ homologado: habilitado, transporte });
 }
 const provedor = criarProvedorRuntime();
 const rastreamentoFrete = criarRastreamentoFrete({ store, provedor });

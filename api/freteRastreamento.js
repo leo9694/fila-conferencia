@@ -96,7 +96,7 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
     const reserva = await store.alterarRegistro(chave, (atual) => {
       const instante = agora();
       if (!podeConsultar(atual, instante, dataNota)) return undefined;
-      // O provedor tem até duas requisições de 15s. A reserva expira se um processo morrer.
+      // A reserva expira se o processo morrer durante a consulta.
       return { ...pendente(), ...atual, consultaId, consultaAte: new Date(instante.getTime() + 90_000).toISOString() };
     });
     if (!reserva) return store.lerRegistro(chave);

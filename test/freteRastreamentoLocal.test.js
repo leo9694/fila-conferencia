@@ -20,9 +20,9 @@ test('chave de desativação bloqueia o provedor inclusive em produção', () =>
 
 test('transporte real recusa host, protocolo, método e caminho fora do contrato sem rede', async () => {
   for (const dados of [
-    { method: 'POST', url: 'https://outro.test/2/rastreamento_danfe' },
-    { method: 'GET', url: 'http://ssw.inf.br/2/SSWDetalhado?id=1&md=2' },
-    { method: 'GET', url: 'https://ssw.inf.br/admin' },
-    { method: 'PUT', url: 'https://ssw.inf.br/2/rastreamento_danfe' }
+    { method: 'POST', url: 'https://outro.test/api/trackingdanfe' },
+    { method: 'POST', url: 'http://ssw.inf.br/api/trackingdanfe' },
+    { method: 'POST', url: 'https://ssw.inf.br/2/rastreamento_danfe' },
+    { method: 'GET', url: 'https://ssw.inf.br/api/trackingdanfe' }
   ]) await assert.rejects(transporteSswDireto(dados), /DESTINO_INVALIDO/);
 });

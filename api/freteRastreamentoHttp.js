@@ -1,15 +1,12 @@
 const https = require('node:https');
+const endpointSsw = 'https://ssw.inf.br/api/trackingdanfe';
 
-// Transporte direto validado no teste local: sem navegador, proxy, cookies ou retries.
+// A consulta usa somente o endpoint oficial, sem redirects ou retries.
 function transporteSswDireto({ method, url, body, headers = {}, timeout = 15000, maxContentLength = 2_000_000 }) {
   return new Promise((resolve, reject) => {
-    const destino = new URL(url);
-    const permitido = destino.origin === 'https://ssw.inf.br' && !destino.username && !destino.password
-      && ((method === 'POST' && destino.pathname === '/2/rastreamento_danfe') ||
-        (method === 'GET' && destino.pathname === '/2/SSWDetalhado'));
-    if (!permitido) return reject(new Error('SSW_DESTINO_INVALIDO'));
+    if (method !== 'POST' || url !== endpointSsw) return reject(new Error('SSW_DESTINO_INVALIDO'));
     let timer;
-    const req = https.request(destino, { method, headers: { Accept: 'text/html', ...headers,
+    const req = https.request(endpointSsw, { method, headers: { Accept: 'application/json', ...headers,
       ...(body && { 'Content-Length': Buffer.byteLength(body) }) } }, (res) => {
       const partes = [];
       let bytes = 0;
@@ -30,4 +27,4 @@ function transporteSswDireto({ method, url, body, headers = {}, timeout = 15000,
   });
 }
 
-module.exports = { transporteSswDireto };
+module.exports = { endpointSsw, transporteSswDireto };
