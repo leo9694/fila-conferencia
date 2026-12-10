@@ -141,6 +141,36 @@ test('reconhece reações da Meta sem exibir o JSON bruto', () => {
   assert.equal(ChatCore.messagePreview(message), 'Reagiu com 👏');
 });
 
+test('remove somente a reação do lado que a retirou, inclusive quando a API omite o emoji', () => {
+  const original = { id: 42, wamid: 'wamid.original', type: 'text', text: 'Pedido' };
+  const recebida = { type: 'reaction', direction: 'INBOUND', messageTimestamp: '2026-12-10T12:00:00Z',
+    text: JSON.stringify({ message_id: original.wamid, emoji: '👏' }) };
+  const enviada = { ...recebida, direction: 'OUTBOUND',
+    text: JSON.stringify({ message_id: original.wamid, emoji: '👍' }) };
+  const remocao = { ...recebida, messageTimestamp: '2026-12-10T12:01:00Z',
+    text: JSON.stringify({ message_id: original.wamid }) };
+  const troca = { ...recebida, messageTimestamp: '2026-12-10T12:02:00Z',
+    text: JSON.stringify({ message_id: original.wamid, emoji: '❤️' }) };
+  assert.equal(ChatCore.messagePreview(remocao), 'Reação removida');
+  assert.deepEqual(ChatCore.resolveMessageReactions([original, recebida, troca])
+    .reactionsByMessage.get(original), ['❤️']);
+  const resolvido = ChatCore.resolveMessageReactions([remocao, original, recebida, enviada]);
+  assert.deepEqual(resolvido.messages, [original]);
+  assert.deepEqual(resolvido.reactionsByMessage.get(original), ['👍']);
+  assert.deepEqual(ChatCore.resolveMessageReactions([remocao, recebida]).messages, []);
+  assert.deepEqual(ChatCore.resolveMessageReactions([recebida]).messages, [recebida]);
+});
+
+test('oculta eventos de reação sem conteúdo aproveitável e mantém mensagens comuns na conversa', () => {
+  const evento = { type: 'reaction', text: 'inválido' };
+  const remocao = { type: 'reaction', payload: { reaction: { message_id: 'wamid.antiga', emoji: '' } } };
+  const mensagem = { type: 'text', text: '{"message_id":"wamid.antiga"}' };
+  const desconhecida = { type: 'unknown' };
+  assert.deepEqual(ChatCore.reactionInfo(remocao), { emoji: '', messageId: 'wamid.antiga' });
+  assert.deepEqual(ChatCore.resolveMessageReactions([evento, remocao, mensagem, desconhecida]).messages,
+    [mensagem, desconhecida]);
+});
+
 test('localiza o identificador da Meta para reagir em mensagens novas', () => {
   assert.equal(ChatCore.reactionTarget({ wamid: 'wamid.HBgM.1' }), 'wamid.HBgM.1');
   assert.equal(ChatCore.reactionTarget({ message_id: 'wamid.HBgM.2' }), 'wamid.HBgM.2');

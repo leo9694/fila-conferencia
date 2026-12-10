@@ -119,6 +119,7 @@
   function messagePreview(message = {}) {
     message = message || {};
     const reaction = reactionInfo(message);
+    if (reaction?.emoji === '') return 'Reação removida';
     if (reaction) return `Reagiu com ${reaction.emoji}`;
     const type = String(message.type || 'unknown').toLowerCase();
     if (type === 'text') return String(message.text || '').trim() || 'Mensagem';
@@ -137,8 +138,10 @@
       try { value = JSON.parse(value); } catch { return null; }
     }
     if (!value || typeof value !== 'object') return null;
-    const emoji = String(value.emoji || value.reaction?.emoji || '').trim();
+    const rawEmoji = value.emoji ?? value.reaction?.emoji;
+    const emoji = typeof rawEmoji === 'string' ? rawEmoji.trim() : '';
     const messageId = String(value.message_id || value.messageId || value.reaction?.message_id || value.reaction?.messageId || '').trim();
+    if (type === 'reaction' && messageId && (rawEmoji == null || typeof rawEmoji === 'string')) return { emoji, messageId };
     return emoji && (messageId || type === 'reaction') ? { emoji, messageId } : null;
   }
 
@@ -158,6 +161,39 @@
     return candidates
       .map((value) => String(value || '').trim())
       .find((value) => /^[A-Za-z0-9._:+=/-]{3,512}$/.test(value)) || '';
+  }
+
+  function resolveMessageReactions(messages) {
+    const visible = [];
+    const targets = new Map();
+    const events = new Map();
+    for (const message of messages) {
+      const reaction = reactionInfo(message);
+      if (reaction?.messageId) {
+        events.set(message, reaction);
+      } else if (reaction || String(message.type || '').toLowerCase() !== 'reaction') {
+        visible.push(message);
+        for (const key of [message.id, message.wamid, message.messageId, reactionTarget(message)]) {
+          if (key != null && String(key).trim()) targets.set(String(key).trim(), message);
+        }
+      }
+    }
+
+    const latestByTarget = new Map();
+    for (const { value: message } of mergeTimeline([...events.keys()])) {
+      const { emoji, messageId } = events.get(message);
+      const target = targets.get(messageId) || messageId;
+      const byDirection = latestByTarget.get(target) || new Map();
+      byDirection.set(String(message.direction || '').toUpperCase(), { emoji, message });
+      latestByTarget.set(target, byDirection);
+    }
+    const reactionsByMessage = new Map();
+    for (const [target, byDirection] of latestByTarget) {
+      const active = [...byDirection.values()].filter(({ emoji }) => emoji);
+      if (typeof target === 'string') visible.push(...active.map(({ message }) => message));
+      else if (active.length) reactionsByMessage.set(target, [...new Set(active.map(({ emoji }) => emoji))]);
+    }
+    return { messages: visible, reactionsByMessage };
   }
 
   function replyContext(message = {}) {
@@ -536,6 +572,7 @@
     normalizePhone,
     reactionInfo,
     reactionTarget,
+    resolveMessageReactions,
     replyContext,
     replyTargetMessage,
     sharedContact,

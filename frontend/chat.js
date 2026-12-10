@@ -1238,7 +1238,7 @@
 
   function renderMessageContent(message) {
     const reaction = Core.reactionInfo(message);
-    if (reaction) return `<div class="chat-reaction" title="Reação a uma mensagem"><span>${escapeHtml(reaction.emoji)}</span><small>Reagiu a uma mensagem</small></div>`;
+    if (reaction?.emoji) return `<div class="chat-reaction" title="Reação a uma mensagem"><span>${escapeHtml(reaction.emoji)}</span><small>Reagiu a uma mensagem</small></div>`;
     const type = String(message.type || 'unknown').toLowerCase();
     if (type === 'text') return `<p>${escapeHtml(message.text || '').replace(/\n/g, '<br>')}</p>`;
     if (type === 'template') return renderTemplateMessage(message);
@@ -1383,20 +1383,7 @@
       window.lucide?.createIcons();
       return;
     }
-    const messageKeys = new Set(state.messages.flatMap((message) => [message.id, message.wamid, message.messageId, messageReactionTarget(message)]
-      .map((value) => String(value || '').trim()).filter(Boolean)));
-    const reactionsByMessage = new Map();
-    state.messages.forEach((message) => {
-      const reaction = Core.reactionInfo(message);
-      if (!reaction || !messageKeys.has(reaction.messageId)) return;
-      const reactions = reactionsByMessage.get(reaction.messageId) || [];
-      reactions.push(reaction.emoji);
-      reactionsByMessage.set(reaction.messageId, reactions);
-    });
-    const messages = state.messages.filter((message) => {
-      const reaction = Core.reactionInfo(message);
-      return !reaction || !messageKeys.has(reaction.messageId);
-    });
+    const { messages, reactionsByMessage } = Core.resolveMessageReactions(state.messages);
     const timeline = Core.mergeTimeline(messages, state.calls);
     const changed = window.ChatDOM.render(refs.messages, `${state.messagePage < state.messageTotalPages ? '<div class="chat-history-loader" aria-hidden="true"><span></span><span></span><span></span></div>' : ''}${renderMetaSessionNotice()}${timeline.map((entry) => {
       if (entry.kind === 'call') return renderCallTimelineItem(entry.value);
@@ -1404,8 +1391,7 @@
       if (message.internal === true || String(message.type).toLowerCase() === 'internal') return renderInternalTimelineItem(message);
       const outbound = String(message.direction).toUpperCase() === 'OUTBOUND';
       const status = Core.statusSymbol(message.status);
-      const reactions = [...new Set([message.id, message.wamid, message.messageId, messageReactionTarget(message)]
-        .map((value) => reactionsByMessage.get(String(value || '').trim()) || []).flat())];
+      const reactions = reactionsByMessage.get(message) || [];
       const reactionBadge = reactions.length
         ? `<span class="chat-reaction-badge" title="Reação recebida">${reactions.map((emoji) => escapeHtml(emoji)).join('')}</span>`
         : '';
