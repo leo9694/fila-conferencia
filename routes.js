@@ -8120,7 +8120,7 @@ router.get('/fila-conferencia/notas/:nunota/documentos/:tipo', async (req, res) 
       const xml = await obterXmlNotaFiscal(nunota);
       if (!xml) return res.status(404).json({ erro: 'XML da NF-e ainda não disponível no Sankhya.' });
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('Content-Disposition', `inline; filename="nfe-${nunota}.xml"`);
+      res.setHeader('Content-Disposition', `attachment; filename="nfe-${nunota}.xml"`);
       res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'private, no-store');

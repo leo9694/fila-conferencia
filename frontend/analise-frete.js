@@ -181,14 +181,17 @@
     return lista;
   }
 
-  function linkDocumento(rotulo, url) {
+  function linkDocumento(rotulo, url, { baixar = false } = {}) {
     const link = document.createElement('a');
     link.className = 'analise-frete-download';
     link.href = url;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    link.setAttribute('aria-label', `${rotulo} em nova aba`);
-    link.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h6v6m0-6-9 9m9 0v5H5V5h5"/></svg>';
+    if (!baixar) {
+      link.target = '_blank';
+      link.rel = 'noopener';
+    }
+    link.setAttribute('aria-label', baixar ? `Baixar ${rotulo}` : `${rotulo} em nova aba`);
+    const icone = baixar ? 'M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4' : 'M13 5h6v6m0-6-9 9m9 0v5H5V5h5';
+    link.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icone}"/></svg>`;
     link.append(document.createTextNode(rotulo));
     return link;
   }
@@ -210,7 +213,7 @@
       documentos.className = 'analise-frete-acoes-documentos analise-frete-documentos-nota';
       const url = `/api/fila-conferencia/notas/${nunota}/documentos`;
       documentos.appendChild(linkDocumento('Abrir nota fiscal', `${url}/danfe`));
-      documentos.appendChild(linkDocumento('Nota XML', `${url}/xml`));
+      documentos.appendChild(linkDocumento('Nota XML', `${url}/xml`, { baixar: true }));
       if (Number(nota.CODTIPOPER) !== 10) {
         documentos.appendChild(linkDocumento('Abrir boleto', `${url}/boleto`));
       }
