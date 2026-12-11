@@ -85,9 +85,10 @@ test('recupera entrega com ressalva de históricos antigos, respeita cancelament
   const registro = { status: 'PENDENTE', ultimaConsultaEm: agora().toISOString(), ocorrencias: [baixa, posterior] };
   await store.alterarRegistro(chave, () => registro);
   const r = await servico.consultarNota(123, async () => [{ CHAVENFE: chave, DATA_RASTREIO: dataNota }], { somenteSalvo: true });
-  assert.equal(r.statusRastreio, 'ENTREGUE_COM_RESSALVA');
+  assert.equal(r.statusRastreio, 'ENTREGUE');
   assert.equal(r.confirmadoEm, baixa.dataHora);
   assert.equal(r.desfechoEm, baixa.dataHora);
+  assert.equal(r.ocorrencias[0].titulo, 'ENTREGA REALIZADA COM RESSALVA');
   assert.equal(statusGrade({ ...registro, ocorrencias: [baixa, { ...posterior, titulo: 'CANCELAMENTO DA ENTREGA' }] }, dataNota), 'EM_ANDAMENTO');
   assert.equal(statusGrade({ ...registro, ocorrencias: [{ ...baixa, titulo: 'ENTREGA REALIZADA PARCIALMENTE' }] }, dataNota), 'EM_ANDAMENTO');
   assert.equal(statusGrade({ ...registro, ocorrencias: [{ ...baixa, descricao: 'ENTREGA NAO CONFIRMADA' }] }, dataNota), 'EM_ANDAMENTO');

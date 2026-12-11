@@ -6,7 +6,7 @@ const formatoHora = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Cuiaba
 const contagemPorStatus = { ENTREGUE: 'entregues', EXPIRADO: 'expirados', NAO_GERADO: 'naoGerados', EM_ANDAMENTO: 'aguardando',
   EM_DEVOLUCAO: 'emDevolucao', DEVOLVIDO: 'devolvidos', AVARIA: 'avarias',
   FINALIZADO_AVARIA: 'finalizadosPorAvaria', ENCERRADO_SEM_ENTREGA: 'encerradosSemEntrega',
-  ENTREGUE_COM_RESSALVA: 'entreguesComRessalva', INDENIZADO: 'indenizados', EM_CONFERENCIA: 'emConferencia',
+  INDENIZADO: 'indenizados', EM_CONFERENCIA: 'emConferencia',
   ENTREGA_NAO_RECEBIDA: 'entregasNaoRecebidas', FALTA_VOLUME: 'faltasDeVolume',
   AGUARDANDO_RASTREIO: 'aguardandoRastreio', SEM_CHAVE_NFE: 'semChave' };
 

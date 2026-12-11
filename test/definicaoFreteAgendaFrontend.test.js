@@ -33,7 +33,8 @@ function montar(permissao) {
       if (url.endsWith('?acesso=1')) return { ok: permissao, status: permissao ? 200 : 403, json: async () => ({ permitido: permissao }) };
       return { ok: true, json: async () => ({ execucoes: [{
         iniciadoEm: '2026-12-08T09:00:00Z', estado: 'BLOQUEADO', resultado: { resumo: {
-          contagens: { entregues: 1, ignorados: 2, expirados: 0, naoGerados: 1, aguardando: 3 }, erros: { HTTP_429: 1 }
+          contagens: { entregues: 1, entreguesComRessalva: 2, ignorados: 2, expirados: 0, naoGerados: 1, aguardando: 3 },
+          erros: { HTTP_429: 1 }
         } }
       }] }) };
     }
@@ -66,6 +67,6 @@ test('a engrenagem autorizada abre o log automático com os resultados do lote',
   assert.match(cabecalho.children[0].textContent, /08\/12\/2026.*05:00/);
   const [contagens, erro] = corpo.children;
   assert.deepEqual(contagens.children.map((campo) => campo.textContent),
-    ['Entregues', '1', 'Ignorados', '2', 'Expirados', '0', 'Não gerados', '1', 'Aguardando', '3']);
+    ['Entregues', '3', 'Ignorados', '2', 'Expirados', '0', 'Não gerados', '1', 'Aguardando', '3']);
   assert.match(erro.textContent, /Limite de consultas da SSW \(HTTP 429\)/);
 });

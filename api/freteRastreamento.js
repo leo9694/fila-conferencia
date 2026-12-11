@@ -4,7 +4,7 @@ const textosRastreio = Object.freeze({
   EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue',
   EM_DEVOLUCAO: 'Em devolução', DEVOLVIDO: 'Devolvido',
   AVARIA: 'Avaria registrada', FINALIZADO_AVARIA: 'Finalizado por avaria',
-  ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega', ENTREGUE_COM_RESSALVA: 'Entregue com ressalva',
+  ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega',
   INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
   ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume',
   AGUARDANDO_RASTREIO: 'Aguardando rastreio', SEM_CHAVE_NFE: 'Sem chave de NF-e'
@@ -56,8 +56,7 @@ function expirado(registro, dataNota) {
 }
 
 const encerrado = (registro, dataNota) => registro?.status === 'ENTREGUE' || expirado(registro, dataNota);
-const desfechos = new Set(['DEVOLVIDO', 'FINALIZADO_AVARIA', 'ENCERRADO_SEM_ENTREGA',
-  'ENTREGUE_COM_RESSALVA', 'INDENIZADO']);
+const desfechos = new Set(['DEVOLVIDO', 'FINALIZADO_AVARIA', 'ENCERRADO_SEM_ENTREGA', 'INDENIZADO']);
 const normalizarOcorrencia = (texto) => String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toUpperCase().replace(/\s+/g, ' ').trim();
 
@@ -103,7 +102,7 @@ function desfechoSalvo(registro) {
       desfecho = null;
       continue;
     }
-    const status = entregaComRessalva(titulo, complemento) ? 'ENTREGUE_COM_RESSALVA'
+    const status = entregaComRessalva(titulo, complemento) ? 'ENTREGUE'
       : [situacaoOcorrencia(titulo), situacaoOcorrencia(complemento)].find((valor) => desfechos.has(valor));
     if (status) desfecho = { status, dataHora: evento.dataHora };
     else if (evento.confirmada === true) desfecho = null;
@@ -112,7 +111,7 @@ function desfechoSalvo(registro) {
 }
 
 function statusGrade(registro, dataNota, desfecho = desfechoSalvo(registro)) {
-  if (registro?.status === 'ENTREGUE' && desfecho?.status !== 'ENTREGUE_COM_RESSALVA') return 'ENTREGUE';
+  if (registro?.status === 'ENTREGUE') return 'ENTREGUE';
   if (desfecho) return desfecho.status;
   const ultima = registro?.ultimaOcorrencia;
   const titulo = situacaoOcorrencia(ultima?.descricao);
@@ -225,7 +224,7 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
     const r = ((somenteSalvo || propria) ? await store.lerRegistro(chave) : await consultar(chave, dataNota)) || pendente();
     const desfecho = desfechoSalvo(r);
     const statusRastreio = statusRastreioNota(nota, r, desfecho);
-    const comRessalva = statusRastreio === 'ENTREGUE_COM_RESSALVA';
+    const comRessalva = desfecho?.status === 'ENTREGUE';
     return { status: r.status, confirmadoEm: comRessalva ? desfecho.dataHora : r.confirmadoEm, ultimaConsultaEm: r.ultimaConsultaEm,
       ...(desfecho?.status === statusRastreio ? { desfechoEm: desfecho.dataHora } : {}),
       statusRastreio,

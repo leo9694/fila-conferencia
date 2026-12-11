@@ -29,7 +29,7 @@
   const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue',
     EM_DEVOLUCAO: 'Em devolução', DEVOLVIDO: 'Devolvido', AVARIA: 'Avaria registrada',
     FINALIZADO_AVARIA: 'Finalizado por avaria', ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega',
-    ENTREGUE_COM_RESSALVA: 'Entregue com ressalva', INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
+    INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
     ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume',
     AGUARDANDO_RASTREIO: 'Aguardando rastreio', SEM_CHAVE_NFE: 'Sem chave de NF-e' };
 
@@ -47,7 +47,7 @@
   const contagensAgenda = { entregues: 'Entregues', ignorados: 'Ignorados', expirados: 'Expirados',
     naoGerados: 'Não gerados', aguardando: 'Aguardando', emDevolucao: 'Em devolução',
     devolvidos: 'Devolvidos', avarias: 'Avarias registradas', finalizadosPorAvaria: 'Finalizados por avaria',
-    encerradosSemEntrega: 'Encerrados sem entrega', entreguesComRessalva: 'Entregues com ressalva',
+    encerradosSemEntrega: 'Encerrados sem entrega',
     indenizados: 'Indenizados', emConferencia: 'Em conferência no cliente',
     entregasNaoRecebidas: 'Entregas não recebidas', faltasDeVolume: 'Faltas de volume',
     aguardandoRastreio: 'Aguardando rastreio', semChave: 'Sem chave de NF-e' };
@@ -73,13 +73,17 @@
     corpo.className = 'definicao-frete-agenda-resumo';
     const { contagens, erros = {}, erroExecucao } = execucao.resultado?.resumo || {};
     if (contagens) {
+      const totais = { ...contagens };
+      if (Object.hasOwn(contagens, 'entreguesComRessalva')) {
+        totais.entregues = (contagens.entregues ?? 0) + contagens.entreguesComRessalva;
+      }
       const lista = document.createElement('dl');
       for (const [campo, rotulo] of Object.entries(contagensAgenda)) {
-        if (!Object.hasOwn(contagens, campo)) continue;
+        if (!Object.hasOwn(totais, campo)) continue;
         const termo = document.createElement('dt');
         termo.textContent = rotulo;
         const total = document.createElement('dd');
-        total.textContent = numero.format(contagens[campo]);
+        total.textContent = numero.format(totais[campo]);
         lista.append(termo, total);
       }
       corpo.append(lista);
