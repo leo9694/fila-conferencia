@@ -3,11 +3,11 @@ const { TOPS_FATURAMENTO, sqlRotasFrete, sqlSimulacoes, simularTabelas, sqlFrete
 const { sqlEscopoNotas } = require('./analiseFreteConsulta');
 const { validarPeriodoTransporte } = require('./transporteDashboard');
 const { lerColunas, compararColuna } = require('./analiseFreteColunas');
+const { textosRastreio } = require('./freteRastreamento');
 
 const tamanhoPagina = 30;
 const statusNotas = "'A','P','L'";
 const alteracoesPorParceiro = new Set();
-const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue' };
 const moeda = (v) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numero = (v) => v == null ? '—' : Number(v).toLocaleString('pt-BR');
 const tabelaFrete = (coluna) => typeof coluna === 'string' && /^tabela:[1-9]\d{0,14}$/.test(coluna);

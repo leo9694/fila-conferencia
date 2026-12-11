@@ -3,7 +3,9 @@ const { setTimeout: esperar } = require('node:timers/promises');
 const { chaveValida, podeConsultar, statusGrade, diaCuiaba, inicioJanelaRastreio } = require('./freteRastreamento');
 
 const formatoHora = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Cuiaba', hour: '2-digit', hourCycle: 'h23' });
-const contagemPorStatus = { ENTREGUE: 'entregues', EXPIRADO: 'expirados', NAO_GERADO: 'naoGerados', EM_ANDAMENTO: 'aguardando' };
+const contagemPorStatus = { ENTREGUE: 'entregues', EXPIRADO: 'expirados', NAO_GERADO: 'naoGerados', EM_ANDAMENTO: 'aguardando',
+  EM_DEVOLUCAO: 'emDevolucao', DEVOLVIDO: 'devolvidos', AVARIA: 'avarias',
+  FINALIZADO_AVARIA: 'finalizadosPorAvaria', ENCERRADO_SEM_ENTREGA: 'encerradosSemEntrega' };
 
 function janelaAutomatica(instante) {
   const hora = formatoHora.format(instante);
@@ -97,7 +99,7 @@ function criarRastreamentoLote({ store, consultar, listar, habilitado, agora = (
       if (falhou) lote.falhas++;
       if (resumo) {
         const categoria = falhou ? 'aguardando' : contagemPorStatus[statusGrade(r, dataNota)];
-        resumo.contagens[categoria] += registros.length;
+        resumo.contagens[categoria] = (resumo.contagens[categoria] || 0) + registros.length;
         if (falhou) resumo.erros[resultado] = (resumo.erros[resultado] || 0) + 1;
       }
       if (['HTTP_403', 'HTTP_429'].includes(resultado)) {

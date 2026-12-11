@@ -166,6 +166,8 @@
 .definicao-frete-rastreio.is-entregue { color: #075e46; background: #d8efe3; }
 .definicao-frete-rastreio.is-em_andamento { color: #195981; background: #e1f1fa; }
 .definicao-frete-rastreio.is-expirado { color: #83520b; background: #fff0cf; }
+.definicao-frete-rastreio:is(.is-avaria, .is-em_devolucao) { color: #83520b; background: #fff0cf; }
+.definicao-frete-rastreio:is(.is-devolvido, .is-finalizado_avaria, .is-encerrado_sem_entrega) { color: #8d341e; background: #fae6df; }
 @media (max-width: 760px) { .definicao-frete-acoes { grid-column: 1 / -1; } }
 .definicao-frete-nota-identificacao { display: grid; grid-template-columns: minmax(0, 1fr) 14px 14px; align-items: center; gap: 6px; }
 .definicao-frete-ordem { display: flex; grid-column: 2; grid-row: 1; color: #087f6d; }
@@ -456,16 +458,6 @@
   .frete-graficos-donut strong { font-size: 20px; }
   .frete-graficos-ranking { grid-template-columns: 1fr; }
 }
-.analise-frete-rastreamento { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; padding: 9px 12px; border: 1px solid #d9e8e6; border-radius: 8px; background: #f7fbfa; }
-.frete-status-entrega { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
-.frete-status-entrega::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.frete-status-entrega.is-pendente { background: #fff0bd; color: #805a10; }
-.frete-status-entrega.is-entregue { background: #d9f3e5; color: #087443; }
-.analise-frete-detalhes-dialogo .analise-frete-rastreamento { padding: 0; border: 0; background: transparent; }
-button.frete-status-entrega { border: 0; cursor: pointer; font-family: inherit; }
-button.frete-status-entrega:hover { filter: brightness(.96); }
-button.frete-status-entrega:focus-visible { outline: 2px solid #087f6d; outline-offset: 3px; }
-button.frete-status-entrega:disabled { cursor: wait; }
 .frete-entrega-dialogo { box-sizing: border-box; width: min(880px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; color: #21465b; background: #fbfdfd; }
 .frete-entrega-dialogo::backdrop { background: rgb(25 55 70 / 42%); backdrop-filter: blur(3px); }
 .frete-entrega-dialogo > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -514,7 +506,7 @@ button.frete-status-entrega:disabled { cursor: wait; }
   background: #fff;
 }
 #analise-frete-detalhes-dialogo > header h2 { font-size: 1.2rem; line-height: 1.2; }
-#analise-frete-detalhes-dialogo .analise-frete-rastreamento { margin: 0; }
+#analise-frete-detalhes-dialogo > header form { display: flex; gap: 8px; margin: 0; }
 #analise-frete-detalhes-corpo { display: grid; gap: 12px; padding: 16px 20px 20px; }
 #analise-frete-detalhes-corpo section { margin: 0; border-color: #dce9e6; border-radius: 11px; }
 #analise-frete-detalhes-corpo section > header { min-height: 46px; padding: 8px 14px; border-bottom: 1px solid #e7efec; background: #fff; }
@@ -557,13 +549,11 @@ button.frete-status-entrega:disabled { cursor: wait; }
 #analise-frete-detalhes-corpo .analise-frete-documentos-nota { margin-top: 8px; }
 #analise-frete-detalhes-dialogo > header button,
 #analise-frete-detalhes-corpo .analise-frete-download { min-height: 34px; border-radius: 8px; }
-#analise-frete-detalhes-dialogo .frete-status-entrega { min-height: 30px; }
 #analise-frete-detalhes-dialogo :is(button, a):focus-visible { outline: 2px solid #087f6d; outline-offset: 2px; }
 #analise-frete-detalhes-corpo .analise-frete-detalhes-aviso { margin: 0; padding: 10px 14px; color: #527086; font-size: .76rem; }
 @media (max-width: 580px) {
   #analise-frete-detalhes-dialogo > header { padding: 12px; }
   #analise-frete-detalhes-dialogo > header h2 { font-size: 1rem; }
-  #analise-frete-detalhes-entrega { order: 1; flex-basis: 100%; }
   #analise-frete-detalhes-corpo { padding: 12px; }
   #analise-frete-detalhes-corpo .analise-frete-detalhes-transporte dl > div:nth-child(2) { grid-column: auto; }
 }

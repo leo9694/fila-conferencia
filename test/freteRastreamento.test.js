@@ -23,6 +23,31 @@ async function ambiente(t, provedor) {
   return { arquivo, store, servico: criarRastreamentoFrete({ store, provedor, agora }) };
 }
 
+test('distingue ocorrências em aberto de desfechos confirmados no histórico salvo', () => {
+  const dataNota = '2026-11-15';
+  for (const [descricao, esperado] of [
+    ['MERCADORIA AVARIADA', 'AVARIA'],
+    ['AVARIA TOTAL', 'AVARIA'],
+    ['Mercadoria em rota de devolução', 'EM_DEVOLUCAO'],
+    ['MERCADORIA DEVOLVIDA AO REMETENTE', 'DEVOLVIDO'],
+    ['Transporte encerrado por avaria', 'FINALIZADO_AVARIA'],
+    ['Transporte finalizado sem entrega', 'ENCERRADO_SEM_ENTREGA'],
+    ['Devolução autorizada', 'EM_ANDAMENTO'],
+    ['Devolução concluída parcialmente', 'EM_ANDAMENTO'],
+    ['Mercadoria devolvida ao remetente — não confirmada', 'EM_ANDAMENTO'],
+    ['Não constatada avaria', 'EM_ANDAMENTO']
+  ]) {
+    assert.equal(statusGrade({ status: 'PENDENTE', ultimaOcorrencia: { descricao } }, dataNota), esperado, descricao);
+  }
+  const salvo = aplicarResultado(null, { resultado: 'OK', ocorrencias: [{
+    tipo: 'MOVIMENTACAO', titulo: 'Ocorrência registrada', descricao: 'Devolução entregue ao remetente',
+    dataHora: '2026-11-23T10:00:00-04:00'
+  }] }, agora().toISOString(), dataNota);
+  assert.equal(statusGrade({ status: salvo.status, ultimaOcorrencia: salvo.ultimaOcorrencia }, dataNota), 'DEVOLVIDO');
+  assert.equal(salvo.confirmadoEm, null);
+  assert.equal(statusGrade({ ...salvo, status: 'ENTREGUE' }, dataNota), 'ENTREGUE');
+});
+
 test('migração local é idempotente e não cria confirmação para registros ausentes', async (t) => {
   const { store, arquivo } = await ambiente(t);
   await store.migrar(); await store.migrar();

@@ -2,6 +2,7 @@ const { randomUUID } = require('node:crypto');
 const { lerColunas, valoresColuna, compararColuna, simuladas } = require('./analiseFreteColunas');
 const { consultarTaxasPorCte, consultarObservacoesPorCte } = require('./tdeCte');
 const { resumirCtes } = require('./analiseFreteGraficos');
+const { textosRastreio } = require('./freteRastreamento');
 const caches = new WeakMap();
 const TAMANHO_PAGINA = 30;
 const normalizar = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -282,7 +283,7 @@ async function carregarTde(grupos, cache, executeQuery) {
   }
 }
 
-async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) {
+async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas, obterStatusRastreio = async () => new Map()) {
   const { filtros, ordem, opcoes } = lerColunas(query);
   if (!caches.has(executeQuery)) caches.set(executeQuery, new Map());
   const cache = caches.get(executeQuery);
@@ -321,6 +322,13 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
     .filter((g) => g.notas.length) : grupos;
   const base = filtrar(gruposEmpresa, f);
   const usados = opcoes ? [opcoes] : [...filtros.map(([coluna]) => coluna), ordem?.coluna];
+  const carregarRastreio = (gruposDaConsulta) => obterStatusRastreio(gruposDaConsulta.flatMap((grupo) =>
+    grupo.notas.map((nota) => ({
+      NUNOTA: nota.NUNOTA, CHAVE_RASTREIO: nota.CHAVENFE, DATA_RASTREIO: nota.DATA_PEDIDO
+    }))));
+  const usaFiltroRastreio = usados.includes('rastreio');
+  let rastreamentos = usaFiltroRastreio ? await carregarRastreio(base) : new Map();
+  const statusNota = (nota) => rastreamentos ? rastreamentos.get(nota.NUNOTA) || 'NAO_GERADO' : null;
   const valorTde = (grupo) => taxaConsolidada(grupo, entrada.tdes, 'tde');
   const valorTda = (grupo) => taxaConsolidada(grupo, entrada.tdes, 'tda');
   const tipos = (cte) => tiposAdicional(entrada.tdes.get(cte.CHAVEACESSO), entrada.observacoes.get(cte.CHAVEACESSO));
@@ -333,11 +341,13 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
     if (!consolidados.has(grupo)) consolidados.set(grupo, consolidar(grupo, entrada.simulacoes, simularTabelas));
     return consolidados.get(grupo);
   };
-  const valores = (grupo, coluna) => valoresColuna(grupo, coluna, obterConsolidado, valorTde, valorTda, valorReal, tipos);
+  const valores = (grupo, coluna) => coluna === 'rastreio'
+    ? grupo.notas.map((nota) => textosRastreio[statusNota(nota)])
+    : valoresColuna(grupo, coluna, obterConsolidado, valorTde, valorTda, valorReal, tipos);
   const montarLinha = (grupo) => {
     const linha = obterConsolidado(grupo);
     return { ...linha, valorTde: valorTde(grupo), valorTda: valorTda(grupo),
-      notasDetalhes: linha.notasDetalhes.map((nota) => ({ ...nota, adicionais: (nota.adicionais || []).map((cte) => ({
+      notasDetalhes: linha.notasDetalhes.map((nota) => ({ ...nota, rastreamento: statusNota(nota), adicionais: (nota.adicionais || []).map((cte) => ({
         CHAVEACESSO: cte.CHAVEACESSO, NUM_CTE: cte.NUM_CTE, tipos: tipos(cte),
         TRANSPORTADORA_CTE: cte.TRANSPORTADORA_CTE, FRETE_CTE_TOTAL: cte.FRETE_CTE_TOTAL,
         STATUS_IMPORTACAO: cte.STATUS_IMPORTACAO
@@ -367,10 +377,15 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas) 
   }
   const pagina = Math.min(f.pagina,Math.max(1,Math.ceil(selecionados.length/TAMANHO_PAGINA)));
   const lote = selecionados.slice((pagina-1)*TAMANHO_PAGINA,pagina*TAMANHO_PAGINA);
-  await Promise.all([
+  const [, , statusPagina] = await Promise.all([
     carregarSimulacoes(lote, entrada.simulacoes, executeQuery, sqlSimulacoes),
-    carregarTde(lote, entrada.tdes, executeQuery)
+    carregarTde(lote, entrada.tdes, executeQuery),
+    usaFiltroRastreio ? rastreamentos : carregarRastreio(lote).catch(() => {
+      console.warn('Não foi possível carregar o status de rastreio da análise de frete.');
+      return null;
+    })
   ]);
+  rastreamentos = statusPagina;
   const transportadoras = [...new Map(grupos.flatMap((g) => g.notas).filter((n) => n.CODPARCTRANSP)
     .map((n) => [n.CODPARCTRANSP,{ CODPARC:n.CODPARCTRANSP,NOMEPARC:n.TRANSPORTADORA }])).values()]
     .sort((a,b) => String(a.NOMEPARC).localeCompare(String(b.NOMEPARC)));

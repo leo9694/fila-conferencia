@@ -12,7 +12,7 @@ const camposNota = {
   volumes: (n) => numero(n.QTDVOL)
 };
 const simuladas = new Set(['regiao', 'sugerido', 'diferenca']);
-const colunas = new Set([...Object.keys(camposNota), ...simuladas, 'cte', 'cteAdicional', 'tde', 'tda', 'real']);
+const colunas = new Set([...Object.keys(camposNota), ...simuladas, 'rastreio', 'cte', 'cteAdicional', 'tde', 'tda', 'real']);
 const numericas = new Set(['venda', 'peso', 'volumes', 'sugerido', 'tde', 'tda', 'real', 'diferenca']);
 
 function lerColunas(query, permiteColuna = (coluna) => colunas.has(coluna)) {

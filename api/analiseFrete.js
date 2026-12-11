@@ -170,9 +170,9 @@ function simularTabelas(registros) {
   return [...tabelas.values()].map((t) => ({ ...t, valor: t.erro ? null : Math.round(t.valor * 100) / 100 }));
 }
 
-async function carregarAnaliseFrete(query, executeQuery) {
+async function carregarAnaliseFrete(query, executeQuery, obterStatusRastreio) {
   const filtros = filtrosAnalise(query);
-  return consultar(filtros, query, executeQuery, sqlSimulacoes, simularTabelas);
+  return consultar(filtros, query, executeQuery, sqlSimulacoes, simularTabelas, obterStatusRastreio);
 }
 
 module.exports = { TOPS_FATURAMENTO, carregarAnaliseFrete, compararFrete, filtrosAnalise, sqlPedidos, sqlFretesReais, sqlRotasFrete, sqlSimulacoes, simularTabelas };

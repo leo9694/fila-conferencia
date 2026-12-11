@@ -21,7 +21,7 @@ function ambiente(fetch) {
   const document = { getElementById(id) { if (!elementos.has(id)) elementos.set(id, elemento('div')); return elementos.get(id); },
     createElement: elemento, createTextNode: String, body: elemento('body') };
   const api = vm.runInNewContext(fonte.slice(0, fonte.indexOf('  function atualizarTextoTransportadoras()')) +
-    'return { render, abrirDetalhesNota, consultarEntregaNota, abrirHistoricoEntrega }; }());', { document, fetch, AbortController });
+    'return { render, abrirDetalhesNota, abrirHistoricoEntrega }; }());', { document, fetch, AbortController });
   return { api, elementos, historico: () => document.body.children[0], faixa: () => document.getElementById('analise-frete-detalhes-entrega') };
 }
 const nota = { NUMNOTA: 123, NUNOTA: 456, CODTIPOPER: 35, DATA_PEDIDO: '2026-11-23', CODPARC: 1, CLIENTE: 'Cliente', VLRNOTA: 100, PESO: 1, QTDVOL: 1 };
@@ -36,7 +36,7 @@ test('painel da definição carrega o histórico salvo e só atualiza após o cl
       : { statusRastreio: 'ENTREGUE', ultimaConsultaEm, disponibilidade: 'CONFIRMADO', ocorrencias: [{ titulo: 'Entrega confirmada' }] } };
   });
   const status = [];
-  await api.abrirHistoricoEntrega(nota, null, { somenteSalvo: true, aoAtualizar: (r) => status.push(r.statusRastreio) });
+  await api.abrirHistoricoEntrega(nota, { permitirAtualizar: true, aoAtualizar: (r) => status.push(r.statusRastreio) });
   const [atualizar, fechar] = historico().firstElementChild.children[1].children;
   assert.equal(fechar.textContent, 'Fechar');
   assert.equal(atualizar.textContent, 'Atualizar rastreio');
@@ -59,51 +59,24 @@ test('painel da definição carrega o histórico salvo e só atualiza após o cl
 const grupo = { ...nota, ctes: [], simulacoes: [] };
 const aguardar = () => new Promise(r => setImmediate(r));
 
-test('faixa mostra somente status e clique abre todas as ocorrências sem nova consulta', async () => {
-  let chamadas = 0;
-  const { api, faixa, historico } = ambiente(async () => {
-    chamadas++;
-    return { ok: true, json: async () => ({ status: 'ENTREGUE', disponibilidade: 'CONFIRMADO',
-      confirmadoEm: '2026-11-23T14:00:00Z', previsaoEntrega: '2026-11-25', ocorrencias: [
-        { titulo: 'EM TRANSITO', local: 'Cuiabá', dataHora: '2026-11-22T14:00:00Z', descricao: 'Transferência para destino' },
-        { titulo: 'ENTREGA REALIZADA', local: 'Destino', dataHora: '2026-11-23T14:00:00Z', descricao: 'Recebida pelo cliente', confirmada: true }
-      ] }) };
-  });
-  await api.consultarEntregaNota(nota);
-  assert.equal(faixa().children[0].textContent, 'ENTREGUE');
-  await faixa().children[0].children[0].click();
-  assert(historico().open);
-  assert.match(historico().textContent, /25\/11\/2026/);
-  assert.match(historico().textContent, /EM TRANSITOCuiabá|CuiabáEM TRANSITO/);
-  assert.match(historico().textContent, /Transferência para destino/);
-  assert.match(historico().textContent, /Recebida pelo cliente/);
-  assert.equal(chamadas, 1);
-});
-
-test('a grade não consulta rastreamento e abrir o painel consulta somente a nota clicada', async () => {
+test('exibe status por nota agrupada e lê somente o histórico salvo ao clicar em Rastreio', async () => {
   const chamadas = [];
-  const { api, faixa, elementos } = ambiente(async (url, opcoes) => {
-    chamadas.push({ url, opcoes });
-    return { ok: true, json: async () => ({ status: 'PENDENTE', disponibilidade: 'DESATIVADO' }) };
+  const { api, faixa, historico, elementos } = ambiente(async (url, { method }) => {
+    chamadas.push([url, method]);
+    return { ok: true, json: async () => ({ statusRastreio: 'ENTREGUE', disponibilidade: 'CONFIRMADO',
+      previsaoEntrega: '2026-11-25', ocorrencias: [{ titulo: 'Entrega confirmada', local: 'Cuiabá' }] }) };
   });
-  api.render([grupo]); assert.equal(chamadas.length, 0);
-  api.abrirDetalhesNota(nota, grupo); await aguardar();
-  assert.equal(chamadas.length, 1); assert.equal(chamadas[0].url, '/api/transporte/analise-frete/notas/456/rastreamento');
-  assert.equal(chamadas[0].opcoes.method, 'POST');
-  assert(elementos.get('analise-frete-detalhes-dialogo').open);
-  assert.equal(faixa().children[0].textContent, 'PENDENTE');
-});
-
-test('mostra confirmação verde e conserva estado conhecido numa falha posterior', async () => {
-  let falhar = false;
-  const { api, faixa } = ambiente(async () => {
-    if (falhar) throw new Error('offline');
-    return { ok: true, json: async () => ({ status: 'ENTREGUE', confirmadoEm: '2026-11-23T14:00:00Z' }) };
-  });
-  await api.consultarEntregaNota(nota);
-  assert.match(faixa().children[0].children[0].className, /is-entregue/);
-  falhar = true; await api.consultarEntregaNota(nota);
-  assert.equal(faixa().children[0].children[0].textContent, 'ENTREGUE');
+  const outraNota = { ...nota, NUNOTA: 789, rastreamento: 'EXPIRADO' };
+  api.render([{ ...grupo, notasDetalhes: [{ ...nota, rastreamento: 'ENTREGUE' }, outraNota] }]);
+  const linhas = elementos.get('analise-frete-linhas').children;
+  assert.deepEqual(linhas.map((linha) => linha.children[1].textContent), ['Entregue', 'Expirado']);
+  api.abrirDetalhesNota(nota, grupo);
+  assert.equal(faixa().firstElementChild.textContent, 'Rastreio');
+  assert.equal(chamadas.length, 0);
+  await faixa().firstElementChild.click();
+  assert.deepEqual(chamadas, [['/api/transporte/analise-frete/notas/456/rastreamento', 'GET']]);
+  assert.equal(historico().firstElementChild.children[1].children[0].hidden, true);
+  assert.match(historico().textContent, /Entregue.*25\/11\/2026.*Cuiabá.*Entrega confirmada/);
 });
 
 test('painel agrupa simulações e mantém ações junto dos documentos correspondentes', async () => {
@@ -158,39 +131,20 @@ test('documentos fiscais abrem em nova aba usando a nota clicada e bonificação
   await aguardar();
 });
 
-test('a resposta de uma nota anterior não contamina o painel da próxima nota', async () => {
-  let responder;
-  const { api, faixa } = ambiente(async (url) => {
-    if (url.includes('/456/')) return new Promise(r => { responder = r; });
-    return { ok: true, json: async () => ({ status: 'PENDENTE', disponibilidade: 'SEM_CHAVE' }) };
-  });
-  const anterior = api.consultarEntregaNota(nota);
-  await api.consultarEntregaNota({ ...nota, NUNOTA: 789 });
-  responder({ ok: true, json: async () => ({ status: 'ENTREGUE', confirmadoEm: '2026-11-23T14:00:00Z' }) });
-  await anterior;
-  assert.equal(faixa().children[0].textContent, 'PENDENTE');
-  assert(!faixa().children[0].textContent.includes('ENTREGUE'));
-});
-
-test('clique em confirmação antiga busca detalhes e mantém entrega numa falha', async () => {
-  const chamadas = [];
-  const { api, faixa, historico } = ambiente(async (url) => {
-    chamadas.push(url);
-    if (url.endsWith('/detalhes')) throw new Error('offline');
-    return { ok: true, json: async () => ({ status: 'ENTREGUE', confirmadoEm: '2026-11-23T14:00:00Z', ocorrencias: null }) };
-  });
-  await api.consultarEntregaNota(nota);
-  await faixa().children[0].children[0].click();
-  assert.equal(chamadas[1], '/api/transporte/analise-frete/notas/456/rastreamento/detalhes');
-  assert.match(historico().textContent, /ENTREGUE/);
-  assert.match(historico().textContent, /informações salvas foram mantidas/);
+test('falha na leitura do histórico mantém o status de entrega exibido na grade', async () => {
+  const { api, faixa, historico } = ambiente(async () => { throw new Error('offline'); });
+  api.abrirDetalhesNota({ ...nota, rastreamento: 'ENTREGUE' }, grupo);
+  await faixa().firstElementChild.click();
+  assert.match(historico().textContent, /Entregue/);
+  assert.match(historico().textContent, /Não foi possível carregar o histórico salvo/);
 });
 
 test('resposta atrasada do histórico não substitui detalhes de outra nota', async () => {
   let responder;
-  const { api, historico } = ambiente(async () => new Promise(r => { responder = r; }));
-  const anterior = api.abrirHistoricoEntrega(nota, { status: 'ENTREGUE' });
-  await api.abrirHistoricoEntrega({ ...nota, NUMNOTA: 999 }, { status: 'PENDENTE', ocorrencias: [] });
+  const { api, historico } = ambiente(async (url) => url.includes('/456/') ? new Promise(r => { responder = r; })
+    : { ok: true, json: async () => ({ statusRastreio: 'NAO_GERADO', ocorrencias: [] }) });
+  const anterior = api.abrirHistoricoEntrega(nota);
+  await api.abrirHistoricoEntrega({ ...nota, NUNOTA: 999, NUMNOTA: 999 });
   responder({ ok: true, json: async () => ({ status: 'ENTREGUE', ocorrencias: [{ titulo: 'Antiga' }] }) });
   await anterior;
   assert.match(historico().textContent, /Entrega da nota 999/);

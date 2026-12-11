@@ -1,5 +1,11 @@
 const { randomUUID } = require('node:crypto');
 const { pendente } = require('./freteRastreamentoStore');
+const textosRastreio = Object.freeze({
+  EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue',
+  EM_DEVOLUCAO: 'Em devolução', DEVOLVIDO: 'Devolvido',
+  AVARIA: 'Avaria registrada', FINALIZADO_AVARIA: 'Finalizado por avaria',
+  ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega'
+});
 
 function chaveValida(chave) {
   if (typeof chave !== 'string' || !/^\d{44}$/.test(chave) || /^(\d)\1+$/.test(chave)) return false;
@@ -36,10 +42,38 @@ function expirado(registro, dataNota) {
 }
 
 const encerrado = (registro, dataNota) => registro?.status === 'ENTREGUE' || expirado(registro, dataNota);
+const desfechosSemEntrega = new Set(['DEVOLVIDO', 'FINALIZADO_AVARIA', 'ENCERRADO_SEM_ENTREGA']);
+
+function situacaoOcorrencia(descricao) {
+  const texto = String(descricao ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/\s+/g, ' ').trim();
+  if (!/\b(?:PARCIAL(?:MENTE)?|CANCELAD[OA]|NAO CONFIRMAD[OA]|AGUARDANDO)\b/.test(texto)) {
+    if (/^(?:(?:MERCADORIA|CARGA) DEVOLVIDA|DEVOLUCAO ENTREGUE) AO REMETENTE\b/.test(texto) ||
+        /^DEVOLUCAO (?:CONCLUIDA|FINALIZADA|EFETIVADA)\b/.test(texto)) return 'DEVOLVIDO';
+    if (/^(?:(?:TRANSPORTE|ENTREGA|RASTREAMENTO|PROCESSO) )?(?:ENCERRAD[OA]|FINALIZAD[OA]) (?:POR|DEVIDO A) AVARIA\b/.test(texto)) {
+      return 'FINALIZADO_AVARIA';
+    }
+    if (/^(?:(?:TRANSPORTE|ENTREGA|RASTREAMENTO) )?(?:ENCERRAD[OA]|FINALIZAD[OA]) SEM ENTREGA\b/.test(texto)) {
+      return 'ENCERRADO_SEM_ENTREGA';
+    }
+  }
+  if (/^(?:(?:MERCADORIA|CARGA) )?(?:EM DEVOLUCAO|EM ROTA DE DEVOLUCAO|ENCAMINHADA PARA DEVOLUCAO)\b/.test(texto) ||
+      /^DEVOLUCAO (?:INICIADA|EM ANDAMENTO)\b/.test(texto)) return 'EM_DEVOLUCAO';
+  if (/^(?:(?:MERCADORIA|CARGA|VOLUME) AVARIAD[OA]|AVARIA (?:TOTAL|PARCIAL|REGISTRADA|IDENTIFICADA)|AVARIA$)\b/.test(texto)) {
+    return 'AVARIA';
+  }
+  return null;
+}
 
 function statusGrade(registro, dataNota) {
   if (registro?.status === 'ENTREGUE') return 'ENTREGUE';
+  const ultima = registro?.ultimaOcorrencia;
+  const titulo = situacaoOcorrencia(ultima?.descricao);
+  const complemento = situacaoOcorrencia(ultima?.complemento);
+  if (desfechosSemEntrega.has(titulo)) return titulo;
+  if (desfechosSemEntrega.has(complemento)) return complemento;
   if (expirado(registro, dataNota)) return 'EXPIRADO';
+  if (titulo || complemento) return titulo || complemento;
   return registro?.temOcorrencias || registro?.ocorrencias?.length || registro?.ultimaOcorrencia ? 'EM_ANDAMENTO' : 'NAO_GERADO';
 }
 
@@ -73,7 +107,8 @@ function aplicarResultado(anterior, resultado, consultadoEm, dataNota, diaRefere
           && instanteValido(o.dataHora) && Date.parse(o.dataHora) <= Date.parse(consultadoEm) }))
         .sort((a, b) => a.dataHora && b.dataHora ? Date.parse(a.dataHora) - Date.parse(b.dataHora) : 0);
     }
-    if (ultima) novo.ultimaOcorrencia = { dataHora: ultima.dataHora, descricao: String(ultima.titulo || ultima.tipo).slice(0, 180) };
+    if (ultima) novo.ultimaOcorrencia = { dataHora: ultima.dataHora,
+      descricao: String(ultima.titulo || ultima.tipo).slice(0, 180), complemento: String(ultima.descricao || '').slice(0, 4000) };
     const prova = resultado.ocorrencias?.find((o) => tiposEntrega.has(o.tipo) && o.confirmada === true && instanteValido(o.dataHora));
     if (prova && Date.parse(prova.dataHora) <= Date.parse(consultadoEm) && novo.status !== 'ENTREGUE') {
       novo.status = 'ENTREGUE';
@@ -142,4 +177,4 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
 }
 
 module.exports = { chaveValida, instanteValido, aplicarResultado, criarRastreamentoFrete, statusGrade,
-  podeConsultar, diaCuiaba, inicioJanelaRastreio };
+  podeConsultar, diaCuiaba, inicioJanelaRastreio, textosRastreio };

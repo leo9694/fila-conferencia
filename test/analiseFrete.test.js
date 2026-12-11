@@ -186,6 +186,34 @@ test('simula uma única carga com os dados somados das notas e não soma sugest�
   assert.equal(r.simulacoes[0].diferenca, null);
 });
 
+test('status salvo é lido em lote por página e os filtros abrangem toda a seleção', async () => {
+  const q = { dataInicial: '2026-01-01', dataFinal: '2026-01-31' };
+  const notas = Array.from({ length: 31 }, (_, i) => ({
+    NUNOTA: i + 1, NUMNOTA: i + 1, CHAVENFE: `chave-${i + 1}`, DATA_PEDIDO: q.dataInicial
+  }));
+  const executar = async (sql) => sql.startsWith('WITH NOTAS') ? notas : [];
+  const carregarStatus = async (lote) => {
+    consultas.push(lote.length);
+    assert.deepEqual(lote[0], { NUNOTA: 1, CHAVE_RASTREIO: 'chave-1', DATA_RASTREIO: q.dataInicial });
+    return new Map(lote.filter(({ NUNOTA }) => [1, 31].includes(NUNOTA))
+      .map(({ NUNOTA }) => [NUNOTA, NUNOTA === 31 ? 'ENTREGUE' : 'EM_ANDAMENTO']));
+  };
+  const consultas = [];
+  const primeira = await carregarAnaliseFrete(q, executar, carregarStatus);
+  assert.equal(primeira.linhas[0].notasDetalhes[0].rastreamento, 'EM_ANDAMENTO');
+  assert.equal(primeira.linhas[1].notasDetalhes[0].rastreamento, 'NAO_GERADO');
+  const contexto = { ...q, consultaId: primeira.consultaId };
+  const opcoes = await carregarAnaliseFrete({ ...contexto, opcoesColuna: 'rastreio' }, executar, carregarStatus);
+  assert.deepEqual(opcoes.valores, ['Em andamento', 'Entregue', 'Não gerado']);
+  const filtrada = await carregarAnaliseFrete(
+    { ...contexto, filtrosColunas: { rastreio: ['Entregue'] } }, executar, carregarStatus
+  );
+  assert.equal(filtrada.total, 1);
+  assert.equal(filtrada.linhas[0].notasDetalhes[0].NUNOTA, 31);
+  assert.equal(filtrada.linhas[0].notasDetalhes[0].rastreamento, 'ENTREGUE');
+  assert.deepEqual(consultas, [30, 31, 31]);
+});
+
 test('opções, filtros e ordenação de coluna incluem notas além da primeira página', async () => {
   const q = { dataInicial: '2026-01-01', dataFinal: '2026-01-31' };
   const notas = Array.from({ length: 65 }, (_, i) => ({

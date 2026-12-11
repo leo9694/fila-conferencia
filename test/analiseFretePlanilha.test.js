@@ -35,18 +35,18 @@ const nota = {
   NUMNOTA: 83369, CODTIPOPER: 35, NUNOTA: 3886788, CODEMP: 1, NOMEEMP: 'NORTE SUL SEMENTES',
   DATA_PEDIDO: '2026-10-30', CODPARC: 10283, CLIENTE: 'AGROVETERINARIA JAVALI',
   CIDADE: 'NOVA MUTUM', TRANSPORTADORA: 'CARVALIMA', VLRNOTA: 816.13,
-  VLRFRETE: 0, PESO: 16.415, QTDVOL: 3, CIF_FOB: 'C'
+  VLRFRETE: 0, PESO: 16.415, QTDVOL: 3, CIF_FOB: 'C', rastreamento: 'NAO_GERADO'
 };
 
 test('planilha separa os dados da nota e conserva valores zero e ausência de CT-e', () => {
   const [row] = renderizar([{ ...nota, ctes: [], simulacoes: [] }]);
-  assert.equal(row.children.length, 16);
+  assert.equal(row.children.length, 17);
   const texto = row.children.map((cell) => cell.textContent);
-  assert.deepEqual(texto.slice(0, 6), ['83369', '30/10/2026', '10283 - AGROVETERINARIA JAVALI', '—', 'NOVA MUTUM', 'CARVALIMA']);
-  assert.equal(texto[7], '16,415');
-  assert.equal(texto[8], '3');
-  assert.equal(texto[11], 'Sem CT-e emitido vinculado');
-  assert.equal(texto[12], '—');
+  assert.deepEqual(texto.slice(0, 7), ['83369', 'Não gerado', '30/10/2026', '10283 - AGROVETERINARIA JAVALI', '—', 'NOVA MUTUM', 'CARVALIMA']);
+  assert.equal(texto[8], '16,415');
+  assert.equal(texto[9], '3');
+  assert.equal(texto[12], 'Sem CT-e emitido vinculado');
+  assert.equal(texto[13], '—');
 });
 
 test('notas agrupadas compartilham tabela e CT-es sem repetir frete ou diferença', () => {
@@ -58,37 +58,37 @@ test('notas agrupadas compartilham tabela e CT-es sem repetir frete ou diferenç
     ], simulacoes: [{ codigo: 5, tabela: 'CARVALIMA MT', regiao: 'R6 POLO', valor: 99.91, diferenca: 100.09 },
       { codigo: 6, tabela: 'ALTERNATIVA', regiao: '', erro: true, diferenca: null }] }]);
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].children.length, 16);
-  assert.equal(rows[1].children.length, 9);
+  assert.equal(rows[0].children.length, 17);
+  assert.equal(rows[1].children.length, 10);
   assert.equal(rows[1].children[0].textContent, '83370');
-  for (const cell of rows[0].children.slice(9)) assert.equal(cell.rowSpan, 2);
-  assert.match(rows[0].children[10].textContent, /99,91.*Cálculo indisponível/);
-  assert.deepEqual(rows[0].children[11].children[0].children, ['123']);
-  assert.equal(rows[0].children[11].children[1].textContent, '124');
-  assert.equal(rows[0].children[14].textContent, (200).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
-  assert.equal(rows[0].children[15].children.length, 2);
+  for (const cell of rows[0].children.slice(10)) assert.equal(cell.rowSpan, 2);
+  assert.match(rows[0].children[11].textContent, /99,91.*Cálculo indisponível/);
+  assert.deepEqual(rows[0].children[12].children[0].children, ['123']);
+  assert.equal(rows[0].children[12].children[1].textContent, '124');
+  assert.equal(rows[0].children[15].textContent, (200).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+  assert.equal(rows[0].children[16].children.length, 2);
 });
 
 test('planilha conserva o aviso de grupo incompleto e mostra apenas o valor rateado', () => {
   const [row] = renderizar([{ ...nota, grupoIncompleto: true, compartilhado: true, real: 10,
     ctes: [{ NUM_CTE: 2, FRETE_REAL: 10 }], simulacoes: [] }]);
-  assert.equal(row.children[14].textContent, (10).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
-  assert.equal(row.children[15].textContent, 'CT-e com notas fora do período');
+  assert.equal(row.children[15].textContent, (10).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+  assert.equal(row.children[16].textContent, 'CT-e com notas fora do período');
 });
 
 test('planilha destaca apenas as diferenças positivas acima de 50 reais', () => {
   const [row] = renderizar([{ ...nota, ctes: [], simulacoes: [-75, 50, 50.01, null].map((diferenca) => ({ diferenca })) }]);
-  const valores = row.children[15].children;
+  const valores = row.children[16].children;
   assert.deepEqual(valores.map((valor) => valor.className === 'analise-frete-diferenca-alta'), [false, false, true, false]);
 });
 
 test('coluna TDA fica ao lado da TDE e marca somente cobrança positiva no CT-e', () => {
   const rows = renderizar([80, 0, null].map((valorTda) => ({ ...nota, valorTde: 25, valorTda,
     ctes: [{ NUM_CTE: 123 }], simulacoes: [] })));
-  assert.match(rows[0].children[12].textContent, /25,00/);
-  assert.match(rows[0].children[13].textContent, /R\$\s80,00/);
-  assert.match(rows[1].children[13].textContent, /R\$\s0,00/);
-  assert.equal(rows[2].children[13].textContent, '—');
+  assert.match(rows[0].children[13].textContent, /25,00/);
+  assert.match(rows[0].children[14].textContent, /R\$\s80,00/);
+  assert.match(rows[1].children[14].textContent, /R\$\s0,00/);
+  assert.equal(rows[2].children[14].textContent, '—');
 });
 
 test('oferece um link em nova aba para cada CT-e adicional depois do cliente', () => {
@@ -96,7 +96,7 @@ test('oferece um link em nova aba para cada CT-e adicional depois do cliente', (
   const [row] = renderizar([{ ...nota, adicionais: chaves.map((CHAVEACESSO, i) => ({
     CHAVEACESSO, NUM_CTE: i + 1, tipos: [i < 2 ? 'TDE' : 'TDA']
   })), ctes: [], simulacoes: [] }]);
-  const links = row.children[3].children.filter((item) => item.tag === 'a');
+  const links = row.children[4].children.filter((item) => item.tag === 'a');
   assert.deepEqual(links.map((link) => link.textContent), ['TDE', 'TDE', 'TDA']);
   assert.deepEqual(links.map((link) => link.href), chaves.map((chave) =>
     `/api/transporte/analise-frete/ctes/${chave}/visualizar`));

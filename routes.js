@@ -2912,8 +2912,9 @@ async function responderAnaliseFrete(req, res) {
     const exportar = req.path === '/transporte/analise-frete/excel';
     const graficos = req.path === '/transporte/analise-frete/graficos';
     if ((exportar || graficos) && !query.consultaId) return res.status(400).json({ erro: 'Consulte os dados antes de exportar ou analisar.' });
+    const { consultarStatusGrade } = require('./api/freteRastreamentoRuntime');
     const resultado = await carregarAnaliseFrete({ ...query, exportar, graficos,
-      opcoesColuna: exportar || graficos ? undefined : query.opcoesColuna }, executeQuery);
+      opcoesColuna: exportar || graficos ? undefined : query.opcoesColuna }, executeQuery, consultarStatusGrade);
     if (graficos) res.setHeader('Cache-Control', 'private, no-store');
     if (exportar) {
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
