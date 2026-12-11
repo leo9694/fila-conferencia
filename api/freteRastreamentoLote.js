@@ -5,7 +5,9 @@ const { chaveValida, podeConsultar, statusGrade, diaCuiaba, inicioJanelaRastreio
 const formatoHora = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Cuiaba', hour: '2-digit', hourCycle: 'h23' });
 const contagemPorStatus = { ENTREGUE: 'entregues', EXPIRADO: 'expirados', NAO_GERADO: 'naoGerados', EM_ANDAMENTO: 'aguardando',
   EM_DEVOLUCAO: 'emDevolucao', DEVOLVIDO: 'devolvidos', AVARIA: 'avarias',
-  FINALIZADO_AVARIA: 'finalizadosPorAvaria', ENCERRADO_SEM_ENTREGA: 'encerradosSemEntrega' };
+  FINALIZADO_AVARIA: 'finalizadosPorAvaria', ENCERRADO_SEM_ENTREGA: 'encerradosSemEntrega',
+  ENTREGUE_COM_RESSALVA: 'entreguesComRessalva', INDENIZADO: 'indenizados', EM_CONFERENCIA: 'emConferencia',
+  ENTREGA_NAO_RECEBIDA: 'entregasNaoRecebidas', FALTA_VOLUME: 'faltasDeVolume' };
 
 function janelaAutomatica(instante) {
   const hora = formatoHora.format(instante);

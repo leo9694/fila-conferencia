@@ -1,4 +1,4 @@
-const { chaveValida, instanteValido } = require('./freteRastreamento');
+const { chaveValida, instanteValido, entregaComRessalva } = require('./freteRastreamento');
 const { endpointSsw } = require('./freteRastreamentoHttp');
 
 const texto = (valor) => typeof valor === 'string' ? valor.trim() : '';
@@ -41,7 +41,8 @@ function interpretarResposta(dados, chave) {
     const confirmada = !cancelada && inicioEntrega.test(normalizar(titulo)) &&
       !entregaInvalida.test(normalizar(`${titulo} ${descricao}`));
     const unidade = [texto(evento.dominio), texto(evento.filial)].filter(Boolean).join(' ');
-    const dataHora = (confirmada && converterDataSsw(evento.data_hora_efetiva)) || converterDataSsw(evento.data_hora);
+    const dataHora = ((confirmada || entregaComRessalva(titulo, descricao)) && converterDataSsw(evento.data_hora_efetiva))
+      || converterDataSsw(evento.data_hora);
     return { tipo: confirmada ? 'ENTREGA_CONFIRMADA' : 'MOVIMENTACAO', confirmada, dataHora,
       dataHoraTexto: texto(evento.data_hora), local: [texto(evento.cidade), unidade].filter(Boolean).join(' · '),
       titulo, descricao };

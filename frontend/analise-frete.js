@@ -11,7 +11,9 @@
   const numero = (v) => Number(v || 0).toLocaleString('pt-BR');
   const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue',
     EM_DEVOLUCAO: 'Em devolução', DEVOLVIDO: 'Devolvido', AVARIA: 'Avaria registrada',
-    FINALIZADO_AVARIA: 'Finalizado por avaria', ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega' };
+    FINALIZADO_AVARIA: 'Finalizado por avaria', ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega',
+    ENTREGUE_COM_RESSALVA: 'Entregue com ressalva', INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
+    ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume' };
   const dataBr = (v) => {
     const partes = String(v || '').split('-');
     return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : (v || '—');
@@ -301,8 +303,8 @@
   function renderHistoricoEntrega(nota, r = {}, carregando = false) {
     tituloEntrega.textContent = `Entrega da nota ${nota.NUMNOTA || '—'}`;
     const ultimaConsulta = dataHoraEntrega(r.ultimaConsultaEm);
-    const entregue = r.status === 'ENTREGUE' || r.statusRastreio === 'ENTREGUE';
-    const destacarConsulta = !entregue && ultimaConsulta !== '—';
+    const temDesfecho = r.status === 'ENTREGUE' || r.statusRastreio === 'ENTREGUE' || Boolean(r.desfechoEm);
+    const destacarConsulta = !temDesfecho && ultimaConsulta !== '—';
     if (destacarConsulta) {
       const consulta = document.createElement('time');
       consulta.className = 'frete-entrega-ultima-consulta';
@@ -312,7 +314,8 @@
     }
     const campos = [
       ['Status', textosRastreio[r.statusRastreio || nota.rastreamento] || '—'],
-      ['Entrega confirmada', dataHoraEntrega(r.confirmadoEm)], ['Previsão de entrega', dataBr(r.previsaoEntrega)],
+      [r.desfechoEm && !r.confirmadoEm ? 'Desfecho registrado em' : 'Entrega confirmada', dataHoraEntrega(r.confirmadoEm || r.desfechoEm)],
+      ['Previsão de entrega', dataBr(r.previsaoEntrega)],
       ['Cliente', `${nota.CODPARC || '—'} - ${nota.CLIENTE || '—'}`],
       ['Destino', nota.CIDADE || '—'], ['Transportadora', nota.TRANSPORTADORA || '—']
     ];

@@ -4,7 +4,9 @@ const textosRastreio = Object.freeze({
   EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue',
   EM_DEVOLUCAO: 'Em devolução', DEVOLVIDO: 'Devolvido',
   AVARIA: 'Avaria registrada', FINALIZADO_AVARIA: 'Finalizado por avaria',
-  ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega'
+  ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega', ENTREGUE_COM_RESSALVA: 'Entregue com ressalva',
+  INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
+  ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume'
 });
 
 function chaveValida(chave) {
@@ -42,11 +44,18 @@ function expirado(registro, dataNota) {
 }
 
 const encerrado = (registro, dataNota) => registro?.status === 'ENTREGUE' || expirado(registro, dataNota);
-const desfechosSemEntrega = new Set(['DEVOLVIDO', 'FINALIZADO_AVARIA', 'ENCERRADO_SEM_ENTREGA']);
+const desfechos = new Set(['DEVOLVIDO', 'FINALIZADO_AVARIA', 'ENCERRADO_SEM_ENTREGA',
+  'ENTREGUE_COM_RESSALVA', 'INDENIZADO']);
+const normalizarOcorrencia = (texto) => String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toUpperCase().replace(/\s+/g, ' ').trim();
+
+function entregaComRessalva(titulo, descricao) {
+  return /^ENTREGA (?:REALIZADA|EFETUADA) COM RESSALVA\b/.test(normalizarOcorrencia(titulo)) &&
+    !/\b(?:NAO|TENTATIVA|CANCELAD[OA]|CANCELAMENTO|AGUARDANDO|DEVOLUCAO|REMETENTE)\b/.test(normalizarOcorrencia(descricao));
+}
 
 function situacaoOcorrencia(descricao) {
-  const texto = String(descricao ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase().replace(/\s+/g, ' ').trim();
+  const texto = normalizarOcorrencia(descricao);
   if (!/\b(?:PARCIAL(?:MENTE)?|CANCELAD[OA]|NAO CONFIRMAD[OA]|AGUARDANDO)\b/.test(texto)) {
     if (/^(?:(?:MERCADORIA|CARGA) DEVOLVIDA|DEVOLUCAO ENTREGUE) AO REMETENTE\b/.test(texto) ||
         /^DEVOLUCAO (?:CONCLUIDA|FINALIZADA|EFETIVADA)\b/.test(texto)) return 'DEVOLVIDO';
@@ -56,23 +65,52 @@ function situacaoOcorrencia(descricao) {
     if (/^(?:(?:TRANSPORTE|ENTREGA|RASTREAMENTO) )?(?:ENCERRAD[OA]|FINALIZAD[OA]) SEM ENTREGA\b/.test(texto)) {
       return 'ENCERRADO_SEM_ENTREGA';
     }
+    if (/^(?:MERCADORIA|CARGA) INDENIZADA\b/.test(texto)) return 'INDENIZADO';
   }
-  if (/^(?:(?:MERCADORIA|CARGA) )?(?:EM DEVOLUCAO|EM ROTA DE DEVOLUCAO|ENCAMINHADA PARA DEVOLUCAO)\b/.test(texto) ||
-      /^DEVOLUCAO (?:INICIADA|EM ANDAMENTO)\b/.test(texto)) return 'EM_DEVOLUCAO';
-  if (/^(?:(?:MERCADORIA|CARGA|VOLUME) AVARIAD[OA]|AVARIA (?:TOTAL|PARCIAL|REGISTRADA|IDENTIFICADA)|AVARIA$)\b/.test(texto)) {
+  if (/^(?:(?:MERCADORIA|MERCAD\.?|CARGA) )?(?:EM DEVOLUCAO|EM ROTA DE DEVOLUCAO|ENCAMINHADA PARA DEVOLUCAO)\b/.test(texto) ||
+      /^DEVOLUCAO (?:INICIADA|EM ANDAMENTO|AUTORIZADA)\b|^RECUSA COM DEVOLUCAO TOTAL\b/.test(texto)) return 'EM_DEVOLUCAO';
+  if (/^(?:(?:MERCADORIA|CARGA|VOLUME|EMBALAGEM) AVARIAD[OA]|AVARIA (?:TOTAL|PARCIAL|REGISTRADA|IDENTIFICADA)|AVARIA$)\b/.test(texto)) {
     return 'AVARIA';
   }
+  if (/^MERCADORIA EM CONFERENCIA NO CLIENTE\b/.test(texto)) return 'EM_CONFERENCIA';
+  if (/^(?:RECEBEDOR RECUSA|CLIENTE RECUSOU MERCADORIA|DESTINATARIO IMPOSSIBILITADO DE RECEBER)\b/.test(texto)) return 'ENTREGA_NAO_RECEBIDA';
+  if (/^FALTA (?:PARCIAL )?DE VOLUME\b/.test(texto)) return 'FALTA_VOLUME';
   return null;
 }
 
-function statusGrade(registro, dataNota) {
-  if (registro?.status === 'ENTREGUE') return 'ENTREGUE';
+function desfechoSalvo(registro) {
+  let desfecho = null;
+  const limite = Date.parse(registro?.ultimaConsultaEm) || Date.now();
+  const eventos = (registro?.ocorrencias || []).filter(({ dataHora }) =>
+    instanteValido(dataHora) && Date.parse(dataHora) <= limite)
+    .sort((a, b) => Date.parse(a.dataHora) - Date.parse(b.dataHora));
+  for (const evento of eventos) {
+    const titulo = normalizarOcorrencia(evento.titulo);
+    const complemento = String(evento.descricao || '').slice(0, 240);
+    if (/^(?:ENTREGA CANCELADA|CANCELAMENTO DA ENTREGA|COMPROVANTE CANCELADO|DEVOLUCAO CANCELADA|INDENIZACAO CANCELADA)\b/.test(titulo)) {
+      desfecho = null;
+      continue;
+    }
+    const status = entregaComRessalva(titulo, complemento) ? 'ENTREGUE_COM_RESSALVA'
+      : [situacaoOcorrencia(titulo), situacaoOcorrencia(complemento)].find((valor) => desfechos.has(valor));
+    if (status) desfecho = { status, dataHora: evento.dataHora };
+    else if (evento.confirmada === true) desfecho = null;
+  }
+  return desfecho;
+}
+
+function statusGrade(registro, dataNota, desfecho = desfechoSalvo(registro)) {
+  if (registro?.status === 'ENTREGUE' && desfecho?.status !== 'ENTREGUE_COM_RESSALVA') return 'ENTREGUE';
+  if (desfecho) return desfecho.status;
   const ultima = registro?.ultimaOcorrencia;
   const titulo = situacaoOcorrencia(ultima?.descricao);
-  const complemento = situacaoOcorrencia(ultima?.complemento);
-  if (desfechosSemEntrega.has(titulo)) return titulo;
-  if (desfechosSemEntrega.has(complemento)) return complemento;
+  const descricaoSalva = ultima?.complemento || registro?.ocorrencias?.findLast((evento) =>
+    evento.dataHora === ultima?.dataHora && evento.titulo === ultima?.descricao)?.descricao;
+  const complemento = situacaoOcorrencia(String(descricaoSalva || '').slice(0, 240));
   if (expirado(registro, dataNota)) return 'EXPIRADO';
+  if (!registro?.ocorrencias?.length && !registro?.temOcorrencias && desfechos.has(titulo)) return titulo;
+  if (desfechos.has(titulo) || desfechos.has(complemento)) return 'EM_ANDAMENTO';
+  if (complemento === 'EM_DEVOLUCAO') return complemento;
   if (titulo || complemento) return titulo || complemento;
   return registro?.temOcorrencias || registro?.ocorrencias?.length || registro?.ultimaOcorrencia ? 'EM_ANDAMENTO' : 'NAO_GERADO';
 }
@@ -162,8 +200,11 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
     const { CHAVENFE: chave, DATA_RASTREIO: dataNota } = rows[0];
     if (!chaveValida(chave)) return { ...pendente(), statusRastreio: 'NAO_GERADO', disponibilidade: 'SEM_CHAVE' };
     const r = (somenteSalvo ? await store.lerRegistro(chave) : await consultar(chave, dataNota)) || pendente();
-    const statusRastreio = statusGrade(r, dataNota);
-    return { status: r.status, confirmadoEm: r.confirmadoEm, ultimaConsultaEm: r.ultimaConsultaEm,
+    const desfecho = desfechoSalvo(r);
+    const statusRastreio = statusGrade(r, dataNota, desfecho);
+    const comRessalva = statusRastreio === 'ENTREGUE_COM_RESSALVA';
+    return { status: r.status, confirmadoEm: comRessalva ? desfecho.dataHora : r.confirmadoEm, ultimaConsultaEm: r.ultimaConsultaEm,
+      ...(desfecho?.status === statusRastreio ? { desfechoEm: desfecho.dataHora } : {}),
       statusRastreio,
       resultadoUltimaConsulta: r.resultadoUltimaConsulta, previsaoEntrega: r.previsaoEntrega,
       ultimaOcorrencia: r.ultimaOcorrencia || null,
@@ -177,4 +218,4 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
 }
 
 module.exports = { chaveValida, instanteValido, aplicarResultado, criarRastreamentoFrete, statusGrade,
-  podeConsultar, diaCuiaba, inicioJanelaRastreio, textosRastreio };
+  podeConsultar, diaCuiaba, inicioJanelaRastreio, textosRastreio, entregaComRessalva };

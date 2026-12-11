@@ -32,7 +32,11 @@ test('distingue ocorrências em aberto de desfechos confirmados no histórico sa
     ['MERCADORIA DEVOLVIDA AO REMETENTE', 'DEVOLVIDO'],
     ['Transporte encerrado por avaria', 'FINALIZADO_AVARIA'],
     ['Transporte finalizado sem entrega', 'ENCERRADO_SEM_ENTREGA'],
-    ['Devolução autorizada', 'EM_ANDAMENTO'],
+    ['Devolução autorizada', 'EM_DEVOLUCAO'],
+    ['MERCAD EM DEVOLUCAO EM OUTRA OPERACAO', 'EM_DEVOLUCAO'],
+    ['MERCADORIA INDENIZADA', 'INDENIZADO'],
+    ['MERCADORIA EM CONFERENCIA NO CLIENTE', 'EM_CONFERENCIA'],
+    ['RECEBEDOR RECUSA/NAO PODE RECEBER MERCADORIA', 'ENTREGA_NAO_RECEBIDA'],
     ['Devolução concluída parcialmente', 'EM_ANDAMENTO'],
     ['Mercadoria devolvida ao remetente — não confirmada', 'EM_ANDAMENTO'],
     ['Não constatada avaria', 'EM_ANDAMENTO']
@@ -43,9 +47,26 @@ test('distingue ocorrências em aberto de desfechos confirmados no histórico sa
     tipo: 'MOVIMENTACAO', titulo: 'Ocorrência registrada', descricao: 'Devolução entregue ao remetente',
     dataHora: '2026-11-23T10:00:00-04:00'
   }] }, agora().toISOString(), dataNota);
-  assert.equal(statusGrade({ status: salvo.status, ultimaOcorrencia: salvo.ultimaOcorrencia }, dataNota), 'DEVOLVIDO');
+  assert.equal(statusGrade(salvo, dataNota), 'DEVOLVIDO');
   assert.equal(salvo.confirmadoEm, null);
   assert.equal(statusGrade({ ...salvo, status: 'ENTREGUE' }, dataNota), 'ENTREGUE');
+});
+
+test('recupera entrega com ressalva de históricos antigos, respeita cancelamento e não confirma entrega parcial genérica', async (t) => {
+  const { store, servico } = await ambiente(t, { homologado: true, consultar() { assert.fail('A leitura não deve chamar a SSW'); } });
+  const dataNota = '2026-11-12';
+  const baixa = { titulo: 'ENTREGA REALIZADA COM RESSALVA', descricao: 'ENTREGA EFETUADA PARCIAL/RESSALVA EM 21/11/26.',
+    dataHora: '2026-11-21T14:38:51-04:00', confirmada: false };
+  const posterior = { titulo: 'PENDENCIA SOLUCIONADA', dataHora: '2026-11-22T10:00:00-04:00' };
+  const registro = { status: 'PENDENTE', ultimaConsultaEm: agora().toISOString(), ocorrencias: [baixa, posterior] };
+  await store.alterarRegistro(chave, () => registro);
+  const r = await servico.consultarNota(123, async () => [{ CHAVENFE: chave, DATA_RASTREIO: dataNota }], { somenteSalvo: true });
+  assert.equal(r.statusRastreio, 'ENTREGUE_COM_RESSALVA');
+  assert.equal(r.confirmadoEm, baixa.dataHora);
+  assert.equal(r.desfechoEm, baixa.dataHora);
+  assert.equal(statusGrade({ ...registro, ocorrencias: [baixa, { ...posterior, titulo: 'CANCELAMENTO DA ENTREGA' }] }, dataNota), 'EM_ANDAMENTO');
+  assert.equal(statusGrade({ ...registro, ocorrencias: [{ ...baixa, titulo: 'ENTREGA REALIZADA PARCIALMENTE' }] }, dataNota), 'EM_ANDAMENTO');
+  assert.equal(statusGrade({ ...registro, ocorrencias: [{ ...baixa, descricao: 'ENTREGA NAO CONFIRMADA' }] }, dataNota), 'EM_ANDAMENTO');
 });
 
 test('migração local é idempotente e não cria confirmação para registros ausentes', async (t) => {

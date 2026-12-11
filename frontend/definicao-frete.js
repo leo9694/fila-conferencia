@@ -28,7 +28,9 @@
   const opcoesColunas = new Map();
   const textosRastreio = { EXPIRADO: 'Expirado', NAO_GERADO: 'Não gerado', EM_ANDAMENTO: 'Em andamento', ENTREGUE: 'Entregue',
     EM_DEVOLUCAO: 'Em devolução', DEVOLVIDO: 'Devolvido', AVARIA: 'Avaria registrada',
-    FINALIZADO_AVARIA: 'Finalizado por avaria', ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega' };
+    FINALIZADO_AVARIA: 'Finalizado por avaria', ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega',
+    ENTREGUE_COM_RESSALVA: 'Entregue com ressalva', INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
+    ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume' };
 
   function preencherStatusRastreio(badge, status) {
     const codigo = Object.hasOwn(textosRastreio, status) ? status : 'NAO_GERADO';
@@ -43,7 +45,9 @@
   const contagensAgenda = { entregues: 'Entregues', ignorados: 'Ignorados', expirados: 'Expirados',
     naoGerados: 'Não gerados', aguardando: 'Aguardando', emDevolucao: 'Em devolução',
     devolvidos: 'Devolvidos', avarias: 'Avarias registradas', finalizadosPorAvaria: 'Finalizados por avaria',
-    encerradosSemEntrega: 'Encerrados sem entrega' };
+    encerradosSemEntrega: 'Encerrados sem entrega', entreguesComRessalva: 'Entregues com ressalva',
+    indenizados: 'Indenizados', emConferencia: 'Em conferência no cliente',
+    entregasNaoRecebidas: 'Entregas não recebidas', faltasDeVolume: 'Faltas de volume' };
   const errosAgenda = {
     HTTP_403: 'Acesso bloqueado pela SSW (HTTP 403)',
     HTTP_429: 'Limite de consultas da SSW (HTTP 429)',
