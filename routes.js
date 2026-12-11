@@ -1107,6 +1107,43 @@ async function obterDanfeArmazenado(nunota) {
   return hex ? Buffer.from(hex, 'hex') : null;
 }
 
+async function obterXmlNotaFiscal(nunota) {
+  const xmlFiscal = 'COALESCE(NFE.XMLENVCLI, NFE.XML)';
+  const [registro] = await executeQuery(`
+    SELECT DBMS_LOB.GETLENGTH(${xmlFiscal}) AS TAMANHO
+    FROM TGFNFE NFE
+    WHERE NFE.NUNOTA = ${nunota}
+  `);
+  const tamanho = Number(registro?.TAMANHO || 0);
+  if (!tamanho) return null;
+
+  const tamanhoTrecho = 1000;
+  const totalTrechos = Math.ceil(tamanho / tamanhoTrecho);
+  const partes = [];
+  for (let inicio = 0; inicio < totalTrechos; inicio += 100) {
+    const quantidade = Math.min(100, totalTrechos - inicio);
+    const trechos = await executeQuery(`
+      SELECT N.NIVEL AS IDX,
+        DBMS_LOB.SUBSTR(${xmlFiscal}, ${tamanhoTrecho}, ((N.NIVEL - 1) * ${tamanhoTrecho}) + 1) AS TRECHO
+      FROM TGFNFE NFE
+      CROSS JOIN (SELECT LEVEL + ${inicio} NIVEL FROM DUAL CONNECT BY LEVEL <= ${quantidade}) N
+      WHERE NFE.NUNOTA = ${nunota} AND ${xmlFiscal} IS NOT NULL
+      ORDER BY N.NIVEL
+    `);
+    if (trechos.length !== quantidade || trechos.some((trecho, indice) =>
+      Number(trecho.IDX) !== inicio + indice + 1 || typeof trecho.TRECHO !== 'string')) {
+      throw new Error('XML incompleto no Sankhya.');
+    }
+    partes.push(...trechos.map(({ TRECHO }) => TRECHO));
+  }
+  const xml = partes.join('');
+  if (xml.length !== tamanho || !/^\s*(?:<\?xml\s+[^?]*\?>\s*)?<(?:nfeProc|NFe)(?=[\s>])/.test(xml) ||
+      /<!DOCTYPE|<\?xml-stylesheet\b/i.test(xml)) {
+    throw new Error('XML fiscal inválido ou incompleto.');
+  }
+  return xml;
+}
+
 async function obterBoletoArmazenado(nunota, direto = false) {
   const baixar = direto ? downloadDirectFile : downloadGatewayFile;
   const arquivo = await baixar('mge', 'download.mge', {
@@ -8060,7 +8097,7 @@ router.get('/fila-conferencia/notas/:nunota/documentos/:tipo', async (req, res) 
   const nunota = obterNumeroInteiro(req.params.nunota);
   const tipo = String(req.params.tipo || '').toLowerCase();
 
-  if (!nunota || !['danfe', 'boleto', 'completo'].includes(tipo)) {
+  if (!nunota || !['danfe', 'boleto', 'completo', 'xml'].includes(tipo)) {
     res.status(400).json({ erro: 'Informe uma nota e um tipo de documento validos' });
     return;
   }
@@ -8079,6 +8116,17 @@ router.get('/fila-conferencia/notas/:nunota/documentos/:tipo', async (req, res) 
       return;
     }
 
+    if (tipo === 'xml') {
+      const xml = await obterXmlNotaFiscal(nunota);
+      if (!xml) return res.status(404).json({ erro: 'XML da NF-e ainda não disponível no Sankhya.' });
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Content-Disposition', `inline; filename="nfe-${nunota}.xml"`);
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.send(Buffer.from(xml, 'utf8'));
+    }
+
     const pdf = tipo === 'completo'
       ? await gerarDocumentosFiscaisCombinados(nunota)
       : await gerarDocumentoFiscalSankhya(nunota, tipo);
@@ -8089,7 +8137,7 @@ router.get('/fila-conferencia/notas/:nunota/documentos/:tipo', async (req, res) 
   } catch (err) {
     console.error(err);
     res.status(409).json({
-      erro: `Nao foi possivel abrir ${tipo === 'danfe' ? 'o DANFE' : tipo === 'boleto' ? 'o boleto' : 'o DANFE e boleto'}`,
+      erro: `Nao foi possivel abrir ${tipo === 'danfe' ? 'o DANFE' : tipo === 'boleto' ? 'o boleto' : tipo === 'xml' ? 'o XML da NF-e' : 'o DANFE e boleto'}`,
       detalhes: err.message
     });
   }

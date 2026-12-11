@@ -47,6 +47,42 @@ test('impressão aceita notas TOP 35 e 10 e usa linhas, lotes e quantidades da n
   }
 });
 
+test('abre o XML fiscal completo em linha e retorna 404 quando a nota ainda não tem XML', async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><nfeProc><NFe>${'ç'.repeat(1600)}</NFe><protNFe/></nfeProc>`;
+  for (const disponivel of [true, false]) {
+    let handler;
+    const sqls = [];
+    const ctx = vm.createContext({
+      Buffer, obterNumeroInteiro: Number,
+      router: { get(_url, fn) { handler = fn; } },
+      executeQuery: async (sql) => {
+        sqls.push(sql);
+        assert.match(sql, /NUNOTA = 3889717/);
+        if (sql.includes('FROM TGFCAB')) return [{ NUNOTA: 3889717 }];
+        assert.match(sql, /COALESCE\(NFE.XMLENVCLI, NFE.XML\)/);
+        if (sql.includes('GETLENGTH')) return disponivel ? [{ TAMANHO: xml.length }] : [];
+        return [{ IDX: 1, TRECHO: xml.slice(0, 1000) }, { IDX: 2, TRECHO: xml.slice(1000) }];
+      }
+    });
+    const inicioXml = fonte.indexOf('async function obterXmlNotaFiscal(');
+    vm.runInContext(fonte.slice(inicioXml, fonte.indexOf('\nasync function ', inicioXml + 1)), ctx);
+    const inicioRota = fonte.indexOf("router.get('/fila-conferencia/notas/:nunota/documentos/:tipo'");
+    vm.runInContext(fonte.slice(inicioRota, fonte.indexOf('\nasync function ', inicioRota)), ctx);
+    const res = { headers: {}, code: 200, setHeader(k, v) { this.headers[k] = v; },
+      status(c) { this.code = c; return this; }, json(v) { this.body = v; }, send(v) { this.body = v; } };
+    await handler({ params: { nunota: '3889717', tipo: 'xml' } }, res);
+    assert.equal(res.code, disponivel ? 200 : 404);
+    assert.equal(sqls.length, disponivel ? 3 : 2);
+    if (disponivel) {
+      assert.equal(res.headers['Content-Type'], 'application/xml; charset=utf-8');
+      assert.equal(res.headers['Content-Disposition'], 'inline; filename="nfe-3889717.xml"');
+      assert.equal(res.body.toString('utf8'), xml);
+    } else {
+      assert.match(res.body.erro, /ainda não disponível/);
+    }
+  }
+});
+
 test('lista e cabeçalho identificam TOP 10 como nota de bonificação e preservam histórico e entrada', () => {
   const ctx = vm.createContext({ filaModoConferencia: 'saida' });
   vm.runInContext(frontend.slice(frontend.indexOf('function rotuloDocumentoConferencia('), frontend.indexOf('function obterEstadoOperacionalPedido(')), ctx);

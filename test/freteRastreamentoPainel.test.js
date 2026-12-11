@@ -117,17 +117,21 @@ test('painel põe os adicionais em colunas com o link do próprio CT-e no topo',
   }
 });
 
-test('documentos fiscais abrem em nova aba usando a nota clicada e bonificação só oferece o DANFE', async () => {
+test('documentos fiscais abrem em nova aba usando a nota clicada e bonificação oferece DANFE e XML', async () => {
   const { api, elementos } = ambiente(async () => ({ ok: true, json: async () => ({ status: 'PENDENTE' }) }));
   const lerLinks = () => elementos.get('analise-frete-detalhes-corpo').firstElementChild.children[1].children
     .map(({ href, target }) => [href, target]);
   api.abrirDetalhesNota(nota, { ...grupo, NUNOTA: '456 · 789' });
   assert.deepEqual(lerLinks(), [
     ['/api/fila-conferencia/notas/456/documentos/danfe', '_blank'],
+    ['/api/fila-conferencia/notas/456/documentos/xml', '_blank'],
     ['/api/fila-conferencia/notas/456/documentos/boleto', '_blank']
   ]);
   api.abrirDetalhesNota({ ...nota, NUNOTA: 789, CODTIPOPER: 10 }, grupo);
-  assert.deepEqual(lerLinks(), [['/api/fila-conferencia/notas/789/documentos/danfe', '_blank']]);
+  assert.deepEqual(lerLinks(), [
+    ['/api/fila-conferencia/notas/789/documentos/danfe', '_blank'],
+    ['/api/fila-conferencia/notas/789/documentos/xml', '_blank']
+  ]);
   await aguardar();
 });
 

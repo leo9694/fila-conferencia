@@ -210,6 +210,7 @@
       documentos.className = 'analise-frete-acoes-documentos analise-frete-documentos-nota';
       const url = `/api/fila-conferencia/notas/${nunota}/documentos`;
       documentos.appendChild(linkDocumento('Abrir nota fiscal', `${url}/danfe`));
+      documentos.appendChild(linkDocumento('Nota XML', `${url}/xml`));
       if (Number(nota.CODTIPOPER) !== 10) {
         documentos.appendChild(linkDocumento('Abrir boleto', `${url}/boleto`));
       }
