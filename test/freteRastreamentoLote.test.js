@@ -31,6 +31,7 @@ test('lista todas as notas do filtro além da primeira página da grade', async 
   assert.equal(r.length, 501);
   assert.match(sqls[0], /CAB\.CODEMP=6/);
   assert.match(sqls[0], /CAB\.CODPARC = 123/);
+  assert.match(sqls[0], /COALESCE\(NULLIF\(ORD.CODPARCTRANSP,0\),CAB.CODPARCTRANSP\)/);
   assert.match(sqls[1], /CAB\.NUNOTA>500/);
 });
 
@@ -94,6 +95,7 @@ test('o resumo conta cada nota processada uma vez pelo resultado da execução',
   const notas = [entregue, ignorado, expirado, naoGerado, aguardando, aguardando, null].map((CHAVE_RASTREIO) => ({
     CHAVE_RASTREIO, DATA_RASTREIO: CHAVE_RASTREIO === expirado ? '2026-10-01' : '2026-12-01'
   }));
+  notas.push({ CHAVE_RASTREIO: chave(6), DATA_RASTREIO: '2026-12-01', ENTREGA_PROPRIA: 1 });
   let salvo;
   const lote = criarRastreamentoLote({
     store: {
@@ -101,13 +103,18 @@ test('o resumo conta cada nota processada uma vez pelo resultado da execução',
       lerRegistros: async () => new Map([[ignorado, { status: 'ENTREGUE' }]]),
       finalizarHorario: async (_, trabalho) => { salvo = trabalho; }
     },
-    listar: async () => notas, consultar: async (nf) => respostas.get(nf),
+    listar: async () => notas, consultar: async (nf) => {
+      assert.notEqual(nf, chave(6));
+      return respostas.get(nf);
+    },
     agora: () => new Date('2026-12-08T09:00:00Z'), habilitado: true, pausa: async () => {}
   });
   lote.verificarHorario();
   await aguardar();
   assert.equal(salvo.processadas, notas.length);
-  assert.deepEqual(salvo.resumo.contagens, { entregues: 1, ignorados: 1, expirados: 1, naoGerados: 2, aguardando: 2 });
+  assert.deepEqual(salvo.resumo.contagens, {
+    entregues: 1, ignorados: 1, expirados: 1, naoGerados: 1, aguardando: 2, semChave: 1, aguardandoRastreio: 1
+  });
   assert.deepEqual(salvo.resumo.erros, {});
 });
 

@@ -30,12 +30,14 @@
     EM_DEVOLUCAO: 'Em devolução', DEVOLVIDO: 'Devolvido', AVARIA: 'Avaria registrada',
     FINALIZADO_AVARIA: 'Finalizado por avaria', ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega',
     ENTREGUE_COM_RESSALVA: 'Entregue com ressalva', INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
-    ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume' };
+    ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume',
+    AGUARDANDO_RASTREIO: 'Aguardando rastreio', SEM_CHAVE_NFE: 'Sem chave de NF-e' };
 
   function preencherStatusRastreio(badge, status) {
-    const codigo = Object.hasOwn(textosRastreio, status) ? status : 'NAO_GERADO';
-    badge.className = `definicao-frete-rastreio is-${codigo.toLowerCase()}`;
-    badge.textContent = textosRastreio[codigo];
+    const codigo = Object.hasOwn(textosRastreio, status) ? status : null;
+    badge.className = codigo ? `definicao-frete-rastreio is-${codigo.toLowerCase()}` : 'definicao-frete-rastreio';
+    badge.textContent = textosRastreio[codigo] || 'Indisponível';
+    badge.title = codigo === 'NAO_GERADO' ? 'Entrega própria' : '';
   }
 
   const urlAgenda = '/api/transporte/definicao-frete/rastreamento/agenda';
@@ -47,7 +49,8 @@
     devolvidos: 'Devolvidos', avarias: 'Avarias registradas', finalizadosPorAvaria: 'Finalizados por avaria',
     encerradosSemEntrega: 'Encerrados sem entrega', entreguesComRessalva: 'Entregues com ressalva',
     indenizados: 'Indenizados', emConferencia: 'Em conferência no cliente',
-    entregasNaoRecebidas: 'Entregas não recebidas', faltasDeVolume: 'Faltas de volume' };
+    entregasNaoRecebidas: 'Entregas não recebidas', faltasDeVolume: 'Faltas de volume',
+    aguardandoRastreio: 'Aguardando rastreio', semChave: 'Sem chave de NF-e' };
   const errosAgenda = {
     HTTP_403: 'Acesso bloqueado pela SSW (HTTP 403)',
     HTTP_429: 'Limite de consultas da SSW (HTTP 429)',

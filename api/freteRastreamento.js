@@ -6,8 +6,20 @@ const textosRastreio = Object.freeze({
   AVARIA: 'Avaria registrada', FINALIZADO_AVARIA: 'Finalizado por avaria',
   ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega', ENTREGUE_COM_RESSALVA: 'Entregue com ressalva',
   INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
-  ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume'
+  ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume',
+  AGUARDANDO_RASTREIO: 'Aguardando rastreio', SEM_CHAVE_NFE: 'Sem chave de NF-e'
 });
+
+function sqlCargaRastreio(nota = 'CAB') {
+  return `LEFT JOIN TGFORD ORD ON ORD.CODEMP=${nota}.CODEMP AND ORD.ORDEMCARGA=${nota}.ORDEMCARGA AND ${nota}.ORDEMCARGA>0`;
+}
+
+function sqlEntregaPropria(nota = 'CAB') {
+  return `CASE WHEN EXISTS (SELECT 1 FROM TSIEMP EP WHERE EP.CODPARC>0
+    AND EP.CODPARC=COALESCE(NULLIF(ORD.CODPARCTRANSP,0),${nota}.CODPARCTRANSP)) THEN 1 ELSE 0 END`;
+}
+
+const entregaPropria = (nota) => Number(nota.ENTREGA_PROPRIA) === 1;
 
 function chaveValida(chave) {
   if (typeof chave !== 'string' || !/^\d{44}$/.test(chave) || /^(\d)\1+$/.test(chave)) return false;
@@ -115,6 +127,13 @@ function statusGrade(registro, dataNota, desfecho = desfechoSalvo(registro)) {
   return registro?.temOcorrencias || registro?.ocorrencias?.length || registro?.ultimaOcorrencia ? 'EM_ANDAMENTO' : 'NAO_GERADO';
 }
 
+function statusRastreioNota(nota, registro, desfecho) {
+  const status = statusGrade(registro, nota.DATA_RASTREIO, desfecho);
+  if (entregaPropria(nota) && ['NAO_GERADO', 'EXPIRADO'].includes(status)) return 'NAO_GERADO';
+  if (status !== 'NAO_GERADO') return status;
+  return chaveValida(nota.CHAVE_RASTREIO) ? 'AGUARDANDO_RASTREIO' : 'SEM_CHAVE_NFE';
+}
+
 function podeConsultar(registro, agora, dataNota) {
   return !encerrado(registro, dataNota) && !consultaEmAndamento(registro, agora) &&
     !(agora.getTime() - Date.parse(registro?.ultimaConsultaEm) < 300_000);
@@ -193,15 +212,19 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
   async function consultarNota(id, executeQuery, { somenteSalvo = false } = {}) {
     const nunota = Number(id);
     if (!Number.isSafeInteger(nunota) || nunota <= 0) throw Object.assign(new Error('Nota inválida.'), { statusCode: 400 });
-    const rows = await executeQuery(`SELECT N.CHAVENFE,TO_CHAR(C.DTNEG,'YYYY-MM-DD') DATA_RASTREIO
-      FROM TGFCAB C LEFT JOIN TGFNFE N ON N.NUNOTA=C.NUNOTA
+    const rows = await executeQuery(`SELECT N.CHAVENFE,TO_CHAR(C.DTNEG,'YYYY-MM-DD') DATA_RASTREIO,
+      ${sqlEntregaPropria('C')} ENTREGA_PROPRIA
+      FROM TGFCAB C LEFT JOIN TGFNFE N ON N.NUNOTA=C.NUNOTA ${sqlCargaRastreio('C')}
       WHERE C.NUNOTA=${nunota} AND C.TIPMOV='V' AND C.CODTIPOPER IN (10,35)`);
     if (!rows.length) throw Object.assign(new Error('Nota não encontrada.'), { statusCode: 404 });
     const { CHAVENFE: chave, DATA_RASTREIO: dataNota } = rows[0];
-    if (!chaveValida(chave)) return { ...pendente(), statusRastreio: 'NAO_GERADO', disponibilidade: 'SEM_CHAVE' };
-    const r = (somenteSalvo ? await store.lerRegistro(chave) : await consultar(chave, dataNota)) || pendente();
+    const nota = { ...rows[0], CHAVE_RASTREIO: chave };
+    const propria = entregaPropria(nota);
+    if (!chaveValida(chave)) return { ...pendente(), statusRastreio: statusRastreioNota(nota),
+      disponibilidade: propria ? 'ENTREGA_PROPRIA' : 'SEM_CHAVE' };
+    const r = ((somenteSalvo || propria) ? await store.lerRegistro(chave) : await consultar(chave, dataNota)) || pendente();
     const desfecho = desfechoSalvo(r);
-    const statusRastreio = statusGrade(r, dataNota, desfecho);
+    const statusRastreio = statusRastreioNota(nota, r, desfecho);
     const comRessalva = statusRastreio === 'ENTREGUE_COM_RESSALVA';
     return { status: r.status, confirmadoEm: comRessalva ? desfecho.dataHora : r.confirmadoEm, ultimaConsultaEm: r.ultimaConsultaEm,
       ...(desfecho?.status === statusRastreio ? { desfechoEm: desfecho.dataHora } : {}),
@@ -209,7 +232,7 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
       resultadoUltimaConsulta: r.resultadoUltimaConsulta, previsaoEntrega: r.previsaoEntrega,
       ultimaOcorrencia: r.ultimaOcorrencia || null,
       ocorrencias: r.ocorrencias || (encerrado(r, dataNota) ? [] : null),
-      disponibilidade: r.status === 'ENTREGUE' ? 'CONFIRMADO' : statusRastreio === 'EXPIRADO' ? 'EXPIRADO'
+      disponibilidade: propria ? 'ENTREGA_PROPRIA' : r.status === 'ENTREGUE' ? 'CONFIRMADO' : statusRastreio === 'EXPIRADO' ? 'EXPIRADO'
         : !provedor?.homologado ? 'DESATIVADO' : consultaEmAndamento(r, agora()) ? 'CONSULTANDO'
           : r.resultadoUltimaConsulta === 'SEM_RASTREIO' ? 'SEM_RASTREIO' : 'ATIVO' };
   }
@@ -218,4 +241,5 @@ function criarRastreamentoFrete({ store, provedor, agora = () => new Date() }) {
 }
 
 module.exports = { chaveValida, instanteValido, aplicarResultado, criarRastreamentoFrete, statusGrade,
-  podeConsultar, diaCuiaba, inicioJanelaRastreio, textosRastreio, entregaComRessalva };
+  podeConsultar, diaCuiaba, inicioJanelaRastreio, textosRastreio, entregaComRessalva,
+  statusRastreioNota, entregaPropria, sqlCargaRastreio, sqlEntregaPropria };

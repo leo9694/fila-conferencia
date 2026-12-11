@@ -167,7 +167,7 @@
 .definicao-frete-rastreio.is-em_andamento { color: #195981; background: #e1f1fa; }
 .definicao-frete-rastreio.is-expirado { color: #83520b; background: #fff0cf; }
 .definicao-frete-rastreio:is(.is-avaria, .is-em_devolucao, .is-entregue_com_ressalva, .is-falta_volume, .is-entrega_nao_recebida) { color: #83520b; background: #fff0cf; }
-.definicao-frete-rastreio.is-em_conferencia { color: #195981; background: #e1f1fa; }
+.definicao-frete-rastreio:is(.is-em_conferencia, .is-aguardando_rastreio) { color: #195981; background: #e1f1fa; }
 .definicao-frete-rastreio:is(.is-devolvido, .is-finalizado_avaria, .is-encerrado_sem_entrega, .is-indenizado) { color: #8d341e; background: #fae6df; }
 @media (max-width: 760px) { .definicao-frete-acoes { grid-column: 1 / -1; } }
 .definicao-frete-nota-identificacao { display: grid; grid-template-columns: minmax(0, 1fr) 14px 14px; align-items: center; gap: 6px; }

@@ -1,13 +1,14 @@
 const { randomUUID } = require('node:crypto');
 const { setTimeout: esperar } = require('node:timers/promises');
-const { chaveValida, podeConsultar, statusGrade, diaCuiaba, inicioJanelaRastreio } = require('./freteRastreamento');
+const { chaveValida, podeConsultar, statusRastreioNota, entregaPropria, diaCuiaba, inicioJanelaRastreio } = require('./freteRastreamento');
 
 const formatoHora = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Cuiaba', hour: '2-digit', hourCycle: 'h23' });
 const contagemPorStatus = { ENTREGUE: 'entregues', EXPIRADO: 'expirados', NAO_GERADO: 'naoGerados', EM_ANDAMENTO: 'aguardando',
   EM_DEVOLUCAO: 'emDevolucao', DEVOLVIDO: 'devolvidos', AVARIA: 'avarias',
   FINALIZADO_AVARIA: 'finalizadosPorAvaria', ENCERRADO_SEM_ENTREGA: 'encerradosSemEntrega',
   ENTREGUE_COM_RESSALVA: 'entreguesComRessalva', INDENIZADO: 'indenizados', EM_CONFERENCIA: 'emConferencia',
-  ENTREGA_NAO_RECEBIDA: 'entregasNaoRecebidas', FALTA_VOLUME: 'faltasDeVolume' };
+  ENTREGA_NAO_RECEBIDA: 'entregasNaoRecebidas', FALTA_VOLUME: 'faltasDeVolume',
+  AGUARDANDO_RASTREIO: 'aguardandoRastreio', SEM_CHAVE_NFE: 'semChave' };
 
 function janelaAutomatica(instante) {
   const hora = formatoHora.format(instante);
@@ -61,9 +62,13 @@ function criarRastreamentoLote({ store, consultar, listar, habilitado, agora = (
     lote.total = notas.length;
     const porChave = new Map();
     for (const nota of notas) {
-      if (!chaveValida(nota.CHAVE_RASTREIO)) {
+      const propria = entregaPropria(nota);
+      if (propria || !chaveValida(nota.CHAVE_RASTREIO)) {
         lote.processadas++;
-        if (resumo) resumo.contagens.naoGerados++;
+        if (resumo) {
+          const categoria = propria ? 'naoGerados' : 'semChave';
+          resumo.contagens[categoria] = (resumo.contagens[categoria] || 0) + 1;
+        }
         continue;
       }
       const chaves = porChave.get(nota.CHAVE_RASTREIO) || [];
@@ -100,7 +105,7 @@ function criarRastreamentoLote({ store, consultar, listar, habilitado, agora = (
       const falhou = !['OK', 'SEM_RASTREIO'].includes(resultado);
       if (falhou) lote.falhas++;
       if (resumo) {
-        const categoria = falhou ? 'aguardando' : contagemPorStatus[statusGrade(r, dataNota)];
+        const categoria = falhou ? 'aguardando' : contagemPorStatus[statusRastreioNota(registros[0], r)];
         resumo.contagens[categoria] = (resumo.contagens[categoria] || 0) + registros.length;
         if (falhou) resumo.erros[resultado] = (resumo.erros[resultado] || 0) + 1;
       }

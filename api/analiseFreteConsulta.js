@@ -2,7 +2,7 @@ const { randomUUID } = require('node:crypto');
 const { lerColunas, valoresColuna, compararColuna, simuladas } = require('./analiseFreteColunas');
 const { consultarTaxasPorCte, consultarObservacoesPorCte } = require('./tdeCte');
 const { resumirCtes } = require('./analiseFreteGraficos');
-const { textosRastreio } = require('./freteRastreamento');
+const { textosRastreio, statusRastreioNota, sqlCargaRastreio, sqlEntregaPropria } = require('./freteRastreamento');
 const caches = new WeakMap();
 const TAMANHO_PAGINA = 30;
 const normalizar = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -26,13 +26,15 @@ function sqlBase(f, offset) {
       TO_CHAR(CAB.DTNEG,'YYYY-MM-DD') DATA_PEDIDO,
       CAB.CODPARC,PAR.NOMEPARC CLIENTE,CID.NOMECID CIDADE,
       CAB.CODPARCTRANSP,TRA.NOMEPARC TRANSPORTADORA,CAB.CIF_FOB,
-      CAB.VLRNOTA,CAB.VLRFRETE,CAB.PESOBRUTO PESO,CAB.M3,CAB.QTDVOL,NFE.CHAVENFE
+      CAB.VLRNOTA,CAB.VLRFRETE,CAB.PESOBRUTO PESO,CAB.M3,CAB.QTDVOL,NFE.CHAVENFE,
+      ${sqlEntregaPropria()} ENTREGA_PROPRIA
     FROM TGFCAB CAB
     LEFT JOIN TGFPAR PAR ON PAR.CODPARC=CAB.CODPARC
     LEFT JOIN TSICID CID ON CID.CODCID=PAR.CODCID
     LEFT JOIN TGFPAR TRA ON TRA.CODPARC=CAB.CODPARCTRANSP
     LEFT JOIN TSIEMP EMP ON EMP.CODEMP=CAB.CODEMP
     LEFT JOIN TGFNFE NFE ON NFE.NUNOTA=CAB.NUNOTA
+    ${sqlCargaRastreio()}
     WHERE CAB.CODTIPOPER IN (35,10) AND CAB.TIPMOV='V' AND CAB.STATUSNOTA='L'
       ${sqlEscopoNotas(f)}
   ), ARQUIVOS AS (
@@ -322,13 +324,13 @@ async function consultar(f, query, executeQuery, sqlSimulacoes, simularTabelas, 
     .filter((g) => g.notas.length) : grupos;
   const base = filtrar(gruposEmpresa, f);
   const usados = opcoes ? [opcoes] : [...filtros.map(([coluna]) => coluna), ordem?.coluna];
+  const notaRastreio = (nota) => ({ NUNOTA: nota.NUNOTA, CHAVE_RASTREIO: nota.CHAVENFE,
+    DATA_RASTREIO: nota.DATA_PEDIDO, ENTREGA_PROPRIA: nota.ENTREGA_PROPRIA });
   const carregarRastreio = (gruposDaConsulta) => obterStatusRastreio(gruposDaConsulta.flatMap((grupo) =>
-    grupo.notas.map((nota) => ({
-      NUNOTA: nota.NUNOTA, CHAVE_RASTREIO: nota.CHAVENFE, DATA_RASTREIO: nota.DATA_PEDIDO
-    }))));
+    grupo.notas.map(notaRastreio)));
   const usaFiltroRastreio = usados.includes('rastreio');
   let rastreamentos = usaFiltroRastreio ? await carregarRastreio(base) : new Map();
-  const statusNota = (nota) => rastreamentos ? rastreamentos.get(nota.NUNOTA) || 'NAO_GERADO' : null;
+  const statusNota = (nota) => rastreamentos ? rastreamentos.get(nota.NUNOTA) || statusRastreioNota(notaRastreio(nota)) : null;
   const valorTde = (grupo) => taxaConsolidada(grupo, entrada.tdes, 'tde');
   const valorTda = (grupo) => taxaConsolidada(grupo, entrada.tdes, 'tda');
   const tipos = (cte) => tiposAdicional(entrada.tdes.get(cte.CHAVEACESSO), entrada.observacoes.get(cte.CHAVEACESSO));

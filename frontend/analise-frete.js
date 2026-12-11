@@ -13,7 +13,8 @@
     EM_DEVOLUCAO: 'Em devolução', DEVOLVIDO: 'Devolvido', AVARIA: 'Avaria registrada',
     FINALIZADO_AVARIA: 'Finalizado por avaria', ENCERRADO_SEM_ENTREGA: 'Encerrado sem entrega',
     ENTREGUE_COM_RESSALVA: 'Entregue com ressalva', INDENIZADO: 'Indenizado', EM_CONFERENCIA: 'Em conferência no cliente',
-    ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume' };
+    ENTREGA_NAO_RECEBIDA: 'Entrega não recebida', FALTA_VOLUME: 'Falta de volume',
+    AGUARDANDO_RASTREIO: 'Aguardando rastreio', SEM_CHAVE_NFE: 'Sem chave de NF-e' };
   const dataBr = (v) => {
     const partes = String(v || '').split('-');
     return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : (v || '—');
@@ -126,6 +127,7 @@
         const badge = document.createElement('span');
         badge.className = `definicao-frete-rastreio${status ? ` is-${status.toLowerCase()}` : ''}`;
         badge.textContent = textosRastreio[status] || 'Indisponível';
+        if (status === 'NAO_GERADO') badge.title = 'Entrega própria';
         celula(tr, []).appendChild(badge);
         celula(tr, [dataBr(nota.DATA_PEDIDO)]);
         celula(tr, [`${nota.CODPARC || '—'} - ${nota.CLIENTE || 'Cliente sem nome'}`]);
@@ -329,11 +331,12 @@
       const aviso = document.createElement('p'); aviso.textContent = 'Carregando histórico da entrega…';
       corpoEntrega.appendChild(aviso); return;
     }
-    if (['SEM_RASTREIO', 'EXPIRADO'].includes(r.disponibilidade)) {
+    if (['SEM_RASTREIO', 'EXPIRADO', 'ENTREGA_PROPRIA'].includes(r.disponibilidade)) {
       const aviso = document.createElement('p');
       aviso.className = 'frete-entrega-aviso';
       aviso.textContent = r.disponibilidade === 'EXPIRADO' ? 'O rastreamento desta nota expirou na SSW.'
-        : 'A SSW ainda não tem rastreamento disponível para esta nota.';
+        : r.disponibilidade === 'ENTREGA_PROPRIA' ? 'Entrega própria identificada no Sankhya. Esta nota não requer consulta à SSW.'
+          : 'A SSW ainda não tem rastreamento disponível para esta nota.';
       corpoEntrega.appendChild(aviso);
     } else if (r.erroLeitura || r.disponibilidade === 'DESATIVADO' || (r.resultadoUltimaConsulta && r.resultadoUltimaConsulta !== 'OK')) {
       const aviso = document.createElement('p');
@@ -348,7 +351,7 @@
       vazio.className = 'frete-entrega-vazio';
       vazio.textContent = r.disponibilidade === 'SEM_CHAVE' ? 'Nota sem chave de NF-e válida.'
         : 'Nenhuma atualização de rastreamento disponível para esta nota.';
-      if (!['SEM_RASTREIO', 'EXPIRADO'].includes(r.disponibilidade)) corpoEntrega.appendChild(vazio);
+      if (!['SEM_RASTREIO', 'EXPIRADO', 'ENTREGA_PROPRIA'].includes(r.disponibilidade)) corpoEntrega.appendChild(vazio);
       return;
     }
     const lista = document.createElement('ol');
@@ -413,6 +416,7 @@
     }
     const bloqueios = {
       CONFIRMADO: 'A entrega já foi confirmada.', EXPIRADO: 'O rastreamento já expirou.',
+      ENTREGA_PROPRIA: 'Entrega própria sem consulta à SSW.',
       SEM_CHAVE: 'A nota ainda não tem chave de NF-e válida.', DESATIVADO: 'O rastreamento está desativado.'
     };
     const caminho = `/api/transporte/analise-frete/notas/${nunota}/rastreamento`;

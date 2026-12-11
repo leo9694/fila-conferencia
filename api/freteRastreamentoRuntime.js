@@ -1,6 +1,6 @@
 const { criarFreteRastreamentoStore, namespaceRastreamento } = require('./freteRastreamentoStore');
 const { criarFreteRastreamentoPostgres } = require('./freteRastreamentoPostgres');
-const { criarRastreamentoFrete, chaveValida, statusGrade } = require('./freteRastreamento');
+const { criarRastreamentoFrete, chaveValida, statusRastreioNota } = require('./freteRastreamento');
 const { criarProvedorSsw } = require('./freteRastreamentoSsw');
 const { transporteSswDireto } = require('./freteRastreamentoHttp');
 const { executeQuery } = require('./sankhyaApi');
@@ -25,9 +25,8 @@ const loteRastreamento = criarRastreamentoLote({ store, consultar: rastreamentoF
 
 async function consultarStatusGrade(notas) {
   const validas = notas.filter((nota) => chaveValida(nota.CHAVE_RASTREIO));
-  if (!validas.length) return new Map();
   const salvos = await store.lerRegistros([...new Set(validas.map((nota) => nota.CHAVE_RASTREIO))], { somenteStatus: true });
-  return new Map(validas.map((nota) => [nota.NUNOTA, statusGrade(salvos.get(nota.CHAVE_RASTREIO), nota.DATA_RASTREIO)]));
+  return new Map(notas.map((nota) => [nota.NUNOTA, statusRastreioNota(nota, salvos.get(nota.CHAVE_RASTREIO))]));
 }
 async function consultarRastreamentoNota(nunota, opcoes) {
   return rastreamentoFrete.consultarNota(nunota, executeQuery, opcoes);

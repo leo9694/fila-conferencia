@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { criarFreteRastreamentoStore, migrarEstado } = require('../api/freteRastreamentoStore');
-const { chaveValida, aplicarResultado, criarRastreamentoFrete, statusGrade } = require('../api/freteRastreamento');
+const { chaveValida, aplicarResultado, criarRastreamentoFrete, statusGrade, statusRastreioNota } = require('../api/freteRastreamento');
 
 const baseChave = '5126111234567800019555001000000001112345678';
 let soma = 0;
@@ -15,6 +15,14 @@ const agora = () => new Date('2026-11-23T16:00:00Z');
 const entrega = { resultado: 'OK', provedor: 'ssw', previsaoEntrega: '2026-11-25',
   ocorrencias: [{ tipo: 'ENTREGA_CONFIRMADA', confirmada: true, dataHora: '2026-11-23T10:00:00-04:00' }] };
 
+test('separa entrega própria, espera por rastreio e ausência de chave da NF-e', () => {
+  const nota = { CHAVE_RASTREIO: chave, DATA_RASTREIO: '2026-11-22' };
+  assert.equal(statusRastreioNota(nota, { resultadoUltimaConsulta: 'SEM_RASTREIO' }), 'AGUARDANDO_RASTREIO');
+  assert.equal(statusRastreioNota({ ...nota, CHAVE_RASTREIO: null }), 'SEM_CHAVE_NFE');
+  assert.equal(statusRastreioNota({ ...nota, ENTREGA_PROPRIA: '1', CHAVE_RASTREIO: null }), 'NAO_GERADO');
+  assert.equal(statusRastreioNota({ ...nota, ENTREGA_PROPRIA: 1 }, { status: 'ENTREGUE' }), 'ENTREGUE');
+});
+
 async function ambiente(t, provedor) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rastreio-frete-test-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -22,6 +30,22 @@ async function ambiente(t, provedor) {
   const store = criarFreteRastreamentoStore({ arquivo });
   return { arquivo, store, servico: criarRastreamentoFrete({ store, provedor, agora }) };
 }
+
+test('consulta individual de entrega própria preserva o banco e evita chamar a SSW', async (t) => {
+  const { store, servico } = await ambiente(t, {
+    homologado: true, consultar() { assert.fail('Entrega própria não deve chamar a SSW'); }
+  });
+  const executar = async (sql) => {
+    assert.match(sql, /COALESCE\(NULLIF\(ORD.CODPARCTRANSP,0\),C.CODPARCTRANSP\)/);
+    return [{ CHAVENFE: chave, DATA_RASTREIO: '2026-11-22', ENTREGA_PROPRIA: 1 }];
+  };
+  const semHistorico = await servico.consultarNota(123, executar);
+  assert.equal(semHistorico.statusRastreio, 'NAO_GERADO');
+  assert.equal(semHistorico.disponibilidade, 'ENTREGA_PROPRIA');
+  assert.equal(await store.lerRegistro(chave), undefined);
+  await store.alterarRegistro(chave, () => aplicarResultado(null, entrega, agora().toISOString(), '2026-11-22'));
+  assert.equal((await servico.consultarNota(123, executar)).statusRastreio, 'ENTREGUE');
+});
 
 test('distingue ocorrências em aberto de desfechos confirmados no histórico salvo', () => {
   const dataNota = '2026-11-15';
@@ -238,7 +262,7 @@ test('reabre expiração prematura do prazo anterior, preservando a válida', as
     resultadoUltimaConsulta: 'SEM_RASTREIO' }));
   const ler = (DATA_RASTREIO) => servico.consultarNota(1, async () => [{ CHAVENFE: chave, DATA_RASTREIO }], { somenteSalvo: true });
   assert.equal((await ler('2026-08-14')).statusRastreio, 'EXPIRADO');
-  assert.equal((await ler('2026-09-10')).statusRastreio, 'NAO_GERADO');
+  assert.equal((await ler('2026-09-10')).statusRastreio, 'AGUARDANDO_RASTREIO');
   assert.equal(chamadas, 0);
   const consultado = await servico.consultar(chave, '2026-09-10');
   assert.equal(chamadas, 1);

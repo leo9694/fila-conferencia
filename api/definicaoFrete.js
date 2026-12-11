@@ -3,7 +3,7 @@ const { TOPS_FATURAMENTO, sqlRotasFrete, sqlSimulacoes, simularTabelas, sqlFrete
 const { sqlEscopoNotas } = require('./analiseFreteConsulta');
 const { validarPeriodoTransporte } = require('./transporteDashboard');
 const { lerColunas, compararColuna } = require('./analiseFreteColunas');
-const { textosRastreio } = require('./freteRastreamento');
+const { textosRastreio, statusRastreioNota, sqlCargaRastreio, sqlEntregaPropria } = require('./freteRastreamento');
 
 const tamanhoPagina = 30;
 const statusNotas = "'A','P','L'";
@@ -13,7 +13,7 @@ const numero = (v) => v == null ? '—' : Number(v).toLocaleString('pt-BR');
 const tabelaFrete = (coluna) => typeof coluna === 'string' && /^tabela:[1-9]\d{0,14}$/.test(coluna);
 const camposGrade = {
   nota: (n) => Number(n.NUMNOTA) > 0 ? String(n.NUMNOTA) : '—',
-  rastreio: (n, status) => textosRastreio[status] || textosRastreio.NAO_GERADO,
+  rastreio: (n, status) => textosRastreio[status || statusRastreioNota(n)],
   cliente: (n) => [n.CODPARC, n.CLIENTE].filter(Boolean).join(' - ') || '—',
   data: (n) => n.DATA_FATURAMENTO || '—',
   destino: (n) => [n.CIDADE, n.UF].filter(Boolean).join(' / ') || '—',
@@ -44,9 +44,10 @@ function filtrosDefinicaoFrete(query) {
   return { ...validarPeriodoTransporte(query.dataInicial, query.dataFinal), cliente, empresa, pagina, grade };
 }
 
-function sqlNotas(filtros) {
+function sqlNotas(filtros, incluirCarga = false) {
   return `FROM TGFCAB CAB
     LEFT JOIN TGFPAR PAR ON PAR.CODPARC=CAB.CODPARC
+    ${incluirCarga ? sqlCargaRastreio() : ''}
     WHERE CAB.TIPMOV='V' AND CAB.STATUSNOTA IN (${statusNotas}) AND CAB.CODTIPOPER IN (${TOPS_FATURAMENTO.join(',')})
       ${sqlEscopoNotas({ ...filtros, cliente: '' })}
       ${filtros.cliente ? sqlEscopoNotas(filtros) : ''}
@@ -63,8 +64,8 @@ async function listarNotasRastreamento(filtros, executarConsulta, obterStatus) {
   const notas = [];
   for (let ultimoId = 0; ;) {
     const lote = await executarConsulta(`SELECT CAB.NUNOTA, ${chaveNota} CHAVE_RASTREIO,
-      TO_CHAR(CAB.DTNEG,'YYYY-MM-DD') DATA_RASTREIO
-      ${sqlNotas(filtros)} AND CAB.NUNOTA>${ultimoId}
+      TO_CHAR(CAB.DTNEG,'YYYY-MM-DD') DATA_RASTREIO, ${sqlEntregaPropria()} ENTREGA_PROPRIA
+      ${sqlNotas(filtros, true)} AND CAB.NUNOTA>${ultimoId}
       ORDER BY CAB.NUNOTA FETCH NEXT 500 ROWS ONLY`);
     notas.push(...lote);
     if (lote.length < 500) return notas;
@@ -89,10 +90,10 @@ function sqlGrade(filtros, offset, limite) {
     TO_CHAR(N.DTFATUR,'DD/MM/YYYY') DATA_FATURAMENTO,
     N.TOTAL_NOTAS, N.CHAVE_RASTREIO, TO_CHAR(N.DTNEG,'YYYY-MM-DD') DATA_RASTREIO,
     N.STATUSNOTA, N.CODPARCTRANSP, COALESCE(TRN.NOMEPARC, TRN.RAZAOSOCIAL) TRANSPORTADORA_NOTA,
-    COALESCE(TRA.NOMEPARC, TRA.RAZAOSOCIAL) TRANSPORTADORA_CARGA
+    COALESCE(TRA.NOMEPARC, TRA.RAZAOSOCIAL) TRANSPORTADORA_CARGA, ${sqlEntregaPropria('N')} ENTREGA_PROPRIA
   FROM NOTAS N LEFT JOIN TSICID CID ON CID.CODCID=N.CODCID
   LEFT JOIN TSIUFS UF ON UF.CODUF=CID.UF
-  LEFT JOIN TGFORD ORD ON ORD.CODEMP=N.CODEMP AND ORD.ORDEMCARGA=N.ORDEMCARGA AND N.ORDEMCARGA>0
+  ${sqlCargaRastreio('N')}
   LEFT JOIN TGFPAR TRA ON TRA.CODPARC=ORD.CODPARCTRANSP
   LEFT JOIN TGFPAR TRN ON TRN.CODPARC=N.CODPARCTRANSP
   ORDER BY N.DTNEG DESC, N.NUNOTA DESC`;
@@ -174,11 +175,14 @@ async function consultarDefinicaoFrete(filtros, executarConsulta, obterStatus = 
     rastreamentosSalvos || obterStatus(notas)
   ]);
   const colunas = tabelas.map((tabela) => ({ codigo: tabela.NUCFR, nome: tabela.DESCRCALCFRET }));
-  const linhas = notas.map(({ TOTAL_NOTAS, CHAVE_RASTREIO, DATA_RASTREIO, ...nota }) => ({
-    ...nota,
-    rastreamento: rastreamentos.get(nota.NUNOTA) || 'NAO_GERADO',
-    sugestoes: sugestoes.get(Number(nota.NUNOTA)) || []
-  }));
+  const linhas = notas.map((registro) => {
+    const { TOTAL_NOTAS, CHAVE_RASTREIO, DATA_RASTREIO, ...nota } = registro;
+    return {
+      ...nota,
+      rastreamento: rastreamentos.get(nota.NUNOTA) || statusRastreioNota(registro),
+      sugestoes: sugestoes.get(Number(nota.NUNOTA)) || []
+    };
+  });
   const codigos = [...new Set(linhas.filter(podeAlterarTransportadora).flatMap((nota) =>
     nota.sugestoes.filter((sugestao) => sugestao.valor != null).map((sugestao) => Number(sugestao.codigo))))];
   const transportadoras = codigos.length ? await executarConsulta(`SELECT DISTINCT T.NUCFR, TRA.CODPARC,
