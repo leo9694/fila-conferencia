@@ -2,9 +2,9 @@
 
 ![Fila de conferência, gestão de fretes e atendimento pelo WhatsApp](docs/images/ns-logistica-frete-whatsapp.png)
 
-A **Loja Ipê** pergunta pelo WhatsApp se a mercadoria já saiu para entrega. Para responder, o atendente precisa distinguir três momentos diferentes. A equipe conferiu o pedido? A nota entrou em uma carga? A transportadora confirmou a entrega?
+O **NS Logística** é um painel web de estoque, fretes e atendimento com **integração em tempo real com o ERP Sankhya**. A integração funciona nos dois sentidos. A equipe consulta pedidos, itens e saldos diretamente no ERP e, ao finalizar a conferência pelo painel, registra o resultado e solicita a confirmação da nota no próprio Sankhya.
 
-O painel reúne essas informações em uma aplicação web integrada ao **Sankhya**. O exemplo abaixo acompanha a venda da Loja Ipê desde a separação até a resposta ao cliente.
+Quando a **Loja Ipê** pergunta pelo WhatsApp se a mercadoria já saiu para entrega, o atendente pode verificar a conferência e a ordem de carga no mesmo painel em que consulta o rastreio da transportadora. O exemplo abaixo acompanha essa venda desde a separação até a resposta ao cliente.
 
 [Estoque](#estoque) · [Frete](#frete) · [Comunicação](#comunicação) · [Arquitetura](#arquitetura) · [Instalação e testes](#instalação-e-configuração)
 
