@@ -23,9 +23,31 @@ flowchart LR
 
 ### Fila de conferência
 
-A equipe filtra os documentos de entrada ou saída, abre o pedido e confere produtos, quantidades e lotes. Na saída, a venda e a bonificação vinculada aparecem juntas para facilitar a separação. No exemplo, as duas notas da Loja Ipê já foram separadas.
+A fila organiza os documentos de entrada e saída por etapa. A equipe pode filtrar por período, empresa ou situação, abrir um pedido e imprimir a lista de produtos para a separação. Na saída, a venda e a bonificação vinculada aparecem juntas, mesmo quando são liberadas em momentos diferentes.
+
+Na **Loja Ipê**, as duas notas já estão separadas. O próximo passo é conferir se os produtos que vão nas caixas correspondem aos itens de cada nota.
 
 ![Fila com a venda e a bonificação da Loja Ipê seguidas de uma nova venda](docs/images/fila.png)
+
+#### Conferência item a item
+
+O conferente lê o código de barras ou digita o código do produto, informa a quantidade e verifica o lote quando há controle. A tela mantém os itens pendentes à esquerda e os conferidos à direita. Se houver uma leitura incorreta, o operador pode devolver o item à lista de pendências.
+
+Na nota 101, **18 das 24 unidades** já foram conferidas. Faltam seis unidades de sementes de girassol do lote A. Enquanto essa diferença estiver em aberto, o botão **Confirmar conferência** permanece desabilitado.
+
+![Conferência da Loja Ipê com um produto pendente e dois conferidos](docs/images/conferencia.png)
+
+#### Finalização e faturamento no Sankhya
+
+Depois de conferir as seis unidades restantes, o operador seleciona **Confirmar conferência** e informa como a mercadoria foi embalada. Neste exemplo, as 24 unidades seguem em **dois volumes**.
+
+| 1. Informar os volumes | 2. Conferir o resultado |
+| --- | --- |
+| ![Dois volumes informados antes de confirmar e faturar](docs/images/volumes.png) | ![Nota confirmada no Sankhya com acesso ao DANFE, ao boleto e à impressão de etiquetas](docs/images/faturamento.png) |
+
+Ao clicar em **Confirmar e faturar**, o sistema finaliza a conferência e solicita ao Sankhya a confirmação da nota de venda que já estava na fila. Após a confirmação, o painel exibe o resultado do faturamento. A equipe pode imprimir as etiquetas dos volumes e abrir o DANFE e o boleto quando disponíveis.
+
+Se a conexão cair durante a confirmação, o painel consulta a situação da venda antes de orientar uma nova tentativa. Assim, a equipe pode recuperar o resultado de uma operação que o ERP já concluiu.
 
 ### Contagem de estoque
 
@@ -149,7 +171,7 @@ O frontend usa **HTML, CSS e JavaScript**. O backend em **Node.js e Express** va
 
 | Integração | Como funciona |
 | --- | --- |
-| Sankhya | Consulta pedidos, itens e saldos e solicita a confirmação de documentos. Se a resposta da confirmação de saída se perder, o painel consulta a situação da venda antes de orientar uma nova tentativa. |
+| Sankhya | Consulta pedidos, itens e saldos, registra a conferência e confirma documentos de entrada e saída. |
 | Frete | O servidor consulta a SSW, guarda o histórico em PostgreSQL ou em arquivo local e executa atualizações agendadas. O envio dos avisos usa SMTP. |
 | WhatsApp | O servidor consulta o histórico por HTTP, recebe atualizações por Socket.IO e repassa eventos à sessão do navegador via SSE. |
 
