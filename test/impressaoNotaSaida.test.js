@@ -57,8 +57,8 @@ test('baixa o XML fiscal completo e retorna 404 quando a nota ainda não tem XML
       router: { get(_url, fn) { handler = fn; } },
       executeQuery: async (sql) => {
         sqls.push(sql);
-        assert.match(sql, /NUNOTA = 3889717/);
-        if (sql.includes('FROM TGFCAB')) return [{ NUNOTA: 3889717 }];
+        assert.match(sql, /NUNOTA = 101/);
+        if (sql.includes('FROM TGFCAB')) return [{ NUNOTA: 101 }];
         assert.match(sql, /COALESCE\(NFE.XMLENVCLI, NFE.XML\)/);
         if (sql.includes('GETLENGTH')) return disponivel ? [{ TAMANHO: xml.length }] : [];
         return [{ IDX: 1, TRECHO: xml.slice(0, 1000) }, { IDX: 2, TRECHO: xml.slice(1000) }];
@@ -70,12 +70,12 @@ test('baixa o XML fiscal completo e retorna 404 quando a nota ainda não tem XML
     vm.runInContext(fonte.slice(inicioRota, fonte.indexOf('\nasync function ', inicioRota)), ctx);
     const res = { headers: {}, code: 200, setHeader(k, v) { this.headers[k] = v; },
       status(c) { this.code = c; return this; }, json(v) { this.body = v; }, send(v) { this.body = v; } };
-    await handler({ params: { nunota: '3889717', tipo: 'xml' } }, res);
+    await handler({ params: { nunota: '101', tipo: 'xml' } }, res);
     assert.equal(res.code, disponivel ? 200 : 404);
     assert.equal(sqls.length, disponivel ? 3 : 2);
     if (disponivel) {
       assert.equal(res.headers['Content-Type'], 'application/xml; charset=utf-8');
-      assert.equal(res.headers['Content-Disposition'], 'attachment; filename="nfe-3889717.xml"');
+      assert.equal(res.headers['Content-Disposition'], 'attachment; filename="nfe-101.xml"');
       assert.equal(res.body.toString('utf8'), xml);
     } else {
       assert.match(res.body.erro, /ainda não disponível/);

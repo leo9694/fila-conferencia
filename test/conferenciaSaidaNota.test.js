@@ -14,6 +14,40 @@ function politica(teste) {
   return contexto;
 }
 
+async function consultarFilaSimulada(executeQuery) {
+  const ctx = politica(true);
+  let handler;
+  const resposta = { status: 200 };
+  Object.assign(ctx, {
+    router: { get(_url, fn) { handler = fn; } },
+    obterIntervaloDatas: () => ({ inicio: '2000-01-01', fim: '2000-01-02' }),
+    obterFiltroEmpresa: () => 1,
+    obterNumeroInteiro: () => null,
+    sqlFiltroEmpresa: () => '',
+    consultarVendasDasBonificacoes,
+    console: { error() {} },
+    executeQuery
+  });
+  vm.runInContext(fonte.slice(fonte.indexOf("router.get('/fila-conferencia/pedidos',"), fonte.indexOf("router.get('/fila-conferencia/romaneio/transportadoras'")), ctx);
+  await handler({ query: { modo: 'saida' } }, {
+    status(code) { resposta.status = code; return this; },
+    json(payload) { resposta.body = JSON.parse(JSON.stringify(payload)); }
+  });
+  return resposta;
+}
+
+test('retorna uma lista vazia quando não há notas na fila de saída', async () => {
+  const resposta = await consultarFilaSimulada(async () => []);
+  assert.equal(resposta.status, 200);
+  assert.deepEqual(resposta.body.itens, []);
+});
+
+test('distingue falha do ERP de fila vazia e não expõe o erro interno', async () => {
+  const resposta = await consultarFilaSimulada(async () => { throw new Error('Falha simulada do ERP'); });
+  assert.equal(resposta.status, 500);
+  assert.deepEqual(resposta.body, { erro: 'Erro ao buscar fila de conferência' });
+});
+
 test('saída de produção e teste usa notas TOP 35 e 10 sem alterar entrada', () => {
   for (const teste of [false, true]) {
     const ctx = politica(teste);

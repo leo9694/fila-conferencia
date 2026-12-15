@@ -2,10 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { criarProvedorSsw } = require('../api/freteRastreamentoSsw');
 
-const chave = '11261228228114000102550010000171281781743340';
+// Sem emissor real. Apenas o numero sintetico da nota e o digito verificador importam.
+const chave = '0'.repeat(25) + '000000123' + '0'.repeat(10);
 const evento = (ocorrencia, dados = {}) => ({ ocorrencia, data_hora: '2026-12-08T17:29:13',
   cidade: 'PORTO VELHO / RO', dominio: 'RDT', filial: 'PVO', ...dados });
-const resposta = (tracking, nota = '17128') => JSON.stringify({ success: true, documento: {
+const resposta = (tracking, nota = '123') => JSON.stringify({ success: true, documento: {
   header: { nro_nf: nota }, tracking
 } });
 const consultar = (data, status = 200) => criarProvedorSsw({ homologado: true,
@@ -57,7 +58,7 @@ test('evita confirmar previsão, entrega parcial, devolução ou comprovação c
 });
 
 test('correlaciona o número da nota e rejeita respostas incompletas ou inválidas', async () => {
-  assert.deepEqual(await consultar(resposta([evento('MERCADORIA ENTREGUE (01)')], 17129)), { resultado: 'NAO_CORRELACIONADO' });
+  assert.deepEqual(await consultar(resposta([evento('MERCADORIA ENTREGUE (01)')], 456)), { resultado: 'NAO_CORRELACIONADO' });
   assert.deepEqual(await consultar(resposta([null])), { resultado: 'FORMATO_ALTERADO' });
   assert.deepEqual(await consultar('<html>Resposta inválida</html>'), { resultado: 'FORMATO_ALTERADO' });
   const r = await consultar(resposta([evento('PREVISÃO DE ENTREGA', {
