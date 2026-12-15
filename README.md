@@ -1,4 +1,6 @@
-# Painel de logística e atendimento
+# NS Logística
+
+![Fila de conferência, gestão de fretes e atendimento pelo WhatsApp](docs/images/ns-logistica-frete-whatsapp.png)
 
 A **Loja Ipê** pergunta pelo WhatsApp se a mercadoria já saiu para entrega. Para responder, o atendente precisa distinguir três momentos diferentes. A equipe conferiu o pedido? A nota entrou em uma carga? A transportadora confirmou a entrega?
 
@@ -6,7 +8,7 @@ O painel reúne essas informações em uma aplicação web integrada ao **Sankhy
 
 [Estoque](#estoque) · [Frete](#frete) · [Comunicação](#comunicação) · [Arquitetura](#arquitetura) · [Instalação e testes](#instalação-e-configuração)
 
-> As imagens são recortes dos componentes da interface renderizados localmente com dados fictícios. Os nomes, documentos, valores e eventos ilustram o fluxo. Nenhuma mensagem ou chamada foi realizada.
+> A capa é ilustrativa. As capturas de tela mostram componentes da interface renderizados localmente com dados fictícios. Nenhuma mensagem ou chamada foi realizada.
 
 ```mermaid
 flowchart LR
