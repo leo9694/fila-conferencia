@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const {
   DATA_FABRICACAO_TECNICA,
   DATA_VALIDADE_TECNICA,
@@ -344,6 +347,49 @@ test('mantem todos os itens do mesmo tipo em uma unica nota', () => {
   const lotes = agruparItensEmNotaUnica(Array.from({ length: 48 }, (_, indice) => indice));
   assert.deepEqual(lotes.map((lote) => lote.length), [48]);
   assert.deepEqual(agruparItensEmNotaUnica([]), []);
+});
+
+function carregarConsultaModelo(executeQuery) {
+  const fonte = fs.readFileSync(path.join(__dirname, '../routes.js'), 'utf8');
+  const inicio = fonte.indexOf('async function obterTemplateNotaAjusteEstoque(');
+  const fim = fonte.indexOf('async function obterCustosReposicaoAjuste(', inicio);
+  return vm.runInNewContext(fonte.slice(inicio, fim) + '\nobterTemplateNotaAjusteEstoque', {
+    executeQuery, TOPS_AJUSTE_ESTOQUE: { ENTRADA: 156, SAIDA: 157 }
+  });
+}
+
+test('ajustes de entrada e saída usam o parceiro da empresa e não o da nota modelo', async () => {
+  const plano = planejarAjustesEstoque(sessao);
+  for (const [empresa, parceiro] of [[1, 901], [6, 906], [8, 908]]) {
+    for (const tipo of ['ENTRADA', 'SAIDA']) {
+      const entrada = tipo === 'ENTRADA';
+      const consultar = carregarConsultaModelo(async (sql) => {
+        assert.match(sql, /EMP\.CODEMP = CAB\.CODEMP/);
+        assert.match(sql, /PAR\.CODPARC = EMP\.CODPARC/);
+        assert.match(sql, /SELECT\s+PAR\.CODPARC,/);
+        assert.doesNotMatch(sql, /CAB\.CODPARC/);
+        assert.ok(sql.includes(`WHERE CAB.CODEMP = ${empresa}\n`));
+        return [{ CODPARC: parceiro, CODTIPVENDA: 53, CODTIPOPER: entrada ? 156 : 157,
+          TIPMOV: entrada ? 'C' : 'V', ATUALEST: entrada ? 'E' : 'B', ATUALFIN: 0 }];
+      });
+      const template = await consultar(empresa, tipo);
+      const { nota } = montarPayloadNotaAjuste({
+        sessao: { ...sessao, empresa }, template, itens: entrada ? plano.entrada : plano.saida,
+        custos: new Map([[10, 1], [20, 2]]), dataNegociacao: '01/01/2026', observacao: 'Teste'
+      });
+      assert.equal(nota.cabecalho.CODEMP.$, String(empresa));
+      assert.equal(nota.cabecalho.CODPARC.$, String(parceiro));
+    }
+  }
+});
+
+test('bloqueia a geração do ajuste se a empresa não possui parceiro válido', async () => {
+  for (const parceiro of [null, 0, -1]) {
+    const consultar = carregarConsultaModelo(async () => [
+      { CODPARC: parceiro, CODTIPVENDA: 53, ATUALEST: 'E', ATUALFIN: 0 }
+    ]);
+    await assert.rejects(consultar(6, 'ENTRADA'), /empresa 6 não possui um parceiro válido/);
+  }
 });
 
 test('monta nota pendente com cabecalho configurado e custo de reposicao', () => {

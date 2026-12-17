@@ -5024,7 +5024,7 @@ async function obterTemplateNotaAjusteEstoque(empresa, tipo) {
   const linhas = await executeQuery(`
     SELECT * FROM (
       SELECT
-        CAB.CODPARC,
+        PAR.CODPARC,
         CAB.CODTIPVENDA,
         CAB.CODVEND,
         CAB.CODNAT,
@@ -5034,6 +5034,8 @@ async function obterTemplateNotaAjusteEstoque(empresa, tipo) {
         TOP.ATUALEST,
         TOP.ATUALFIN
       FROM TGFCAB CAB
+      LEFT JOIN TSIEMP EMP ON EMP.CODEMP = CAB.CODEMP
+      LEFT JOIN TGFPAR PAR ON PAR.CODPARC = EMP.CODPARC
       JOIN TGFTOP TOP
         ON TOP.CODTIPOPER = CAB.CODTIPOPER
        AND TOP.DHALTER = (
@@ -5060,8 +5062,12 @@ async function obterTemplateNotaAjusteEstoque(empresa, tipo) {
   if (Number(template.ATUALFIN || 0) !== 0) {
     throw new Error(`A TOP ${codTipOper} esta configurada para atualizar financeiro.`);
   }
-  if (!Number(template.CODPARC) || !Number(template.CODTIPVENDA)) {
-    throw new Error(`A nota modelo da TOP ${codTipOper} nao possui parceiro ou tipo de negociacao.`);
+  const parceiro = Number(template.CODPARC);
+  if (!Number.isSafeInteger(parceiro) || parceiro <= 0) {
+    throw new Error(`A empresa ${empresa} não possui um parceiro válido vinculado no Sankhya. Verifique o cadastro da empresa antes de gerar o ajuste.`);
+  }
+  if (!Number(template.CODTIPVENDA)) {
+    throw new Error(`A nota modelo da TOP ${codTipOper} nao possui tipo de negociacao.`);
   }
 
   return template;
